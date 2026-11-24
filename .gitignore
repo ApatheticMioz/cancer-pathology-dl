@@ -100,7 +100,6 @@ Desktop.ini
 # PDFs and LaTeX build artifacts
 # ============================================================
 *.pdf
-1. Exposing_the_Limits_of_Deepfake_Detection_using_novel_Facial_mole_attack_A_Perceptual_Black-_Box_Adversarial_Attack_Study.pdf
 *.docx
 
 # Embedded paper PDFs that are tracked (sole paper PDF + 3 figures + abstract)
@@ -221,3 +220,18 @@ results/kfold_campaign/smoke_*/
 !results/kfold_campaign/canonical_gradnorm_probe/
 !results/kfold_campaign/canonical_gradnorm_probe/epoch_log.jsonl
 !results/kfold_campaign/canonical_gradnorm_probe/probe_log.jsonl
+
+# ============================================================
+# Phase 0 (paper/journal-v2): private reviews + heavy campaign artifacts
+# ============================================================
+.exemplars/
+docs/private_reviews/
+results/campaign1_135fold_99464f2/
+results/campaign2_controlled/**/*.pt
+results/campaign2_controlled/**/*.pth
+results/campaign2_controlled/**/*.npz
+# Keep compact campaign2 summaries + runtime logs (negate global *.jsonl)
+!results/campaign2_controlled/**/fold_metrics.json
+!results/campaign2_controlled/**/run_config.json
+!results/campaign2_controlled/**/epoch_log.jsonl
+!results/campaign2_controlled/**/grad_log.jsonl
