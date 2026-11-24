@@ -25,15 +25,27 @@ def fmt_seconds(seconds: float) -> str:
     return str(datetime.timedelta(seconds=seconds))
 
 
+def _json_default(o) -> str:
+    """JSON ``default`` hook: ``Path`` -> its string form; everything else is a
+    genuine serialization error and raises ``TypeError`` (no silent fallback)."""
+    if isinstance(o, Path):
+        return str(o)
+    raise TypeError(f"Object of type {type(o).__name__} is not JSON serializable")
+
+
 def atomic_json_write(path: Path, obj: dict) -> None:
     """Write *obj* to *path* atomically via a temporary file + rename.
 
-    Guarantees that partial writes never corrupt the target file.
+    Guarantees that partial writes never corrupt the target file. ``Path``
+    objects anywhere in *obj* are serialized as their string form; any other
+    non-JSON-serializable type raises ``TypeError`` loudly, so a new offending
+    type is caught at the write site rather than producing a partial/corrupt
+    file.
     """
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
     with tmp.open("w", encoding="utf-8") as f:
-        json.dump(obj, f, indent=2)
+        json.dump(obj, f, indent=2, default=_json_default)
     tmp.replace(path)
     logger.debug("Atomic JSON write: %s", path)
 

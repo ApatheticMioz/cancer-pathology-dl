@@ -442,8 +442,13 @@ def _compute_binary_disaggregated(preds, targets, eps: float) -> dict:
         (2.0 * inter) / ((pred_sum + tgt_sum) + eps),
         torch.zeros_like(pred_sum, dtype=torch.float64),
     )
-    dice_empty1 = torch.where(gt_empty, torch.ones_like(base), base)
-    dice_empty0 = torch.where(gt_empty, torch.zeros_like(base), base)
+    # D(empty, empty) = empty_score convention: the 1.0/0.0 score applies only
+    # to samples whose GT AND prediction are BOTH empty. An empty-GT sample
+    # with a non-empty prediction has union > 0, so it contributes its true
+    # (zero) Dice -- which is exactly what makes the disaggregated identity
+    # D_all,1 = rho*q_empty + (1-rho)*D_pos hold to machine precision.
+    dice_empty1 = torch.where(gt_empty & pred_empty, torch.ones_like(base), base)
+    dice_empty0 = torch.where(gt_empty & pred_empty, torch.zeros_like(base), base)
 
     dice_all_empty1 = float(dice_empty1.to(torch.float64).mean())
     dice_all_empty0 = float(dice_empty0.to(torch.float64).mean())

@@ -29,6 +29,17 @@ PATIENCE = 8
 LR = 1e-4
 SEED = 42
 
+# WSL hardening env exports (set in the generated launcher):
+#   NO_ALBUMENTATIONS_UPDATE=1 -- stop albumentations probing PyPI for new
+#     releases on import (added ~10-15s of network latency to every run).
+#   HF_HUB_OFFLINE=1           -- enforce the offline HuggingFace cache; ONLY
+#     emitted when both SMP encoder weight sets (vgg16.imagenet and
+#     mobilenet_v2.imagenet) have been verified present in ~/.cache/huggingface
+#     via a CPU instantiation check (smp.Unet(..., encoder_weights='imagenet')
+#     under HF_HUB_OFFLINE=1). Flipped to False if that check fails, so an
+#     uncached first run can still download weights instead of crashing.
+HF_OFFLINE_OK = False
+
 # ---------------------------------------------------------------------------
 # config matrix: 38 configs, 190 folds
 # ---------------------------------------------------------------------------
@@ -132,6 +143,9 @@ def base_args(c: dict, fold: int | None = None, smoke: bool = False) -> list[str
         "--patience", str(PATIENCE),
         "--batch-size", str(c["batch_size"]),
         "--grad-accum", str(c["grad_accum"]),
+        # WSL RAM: pin the DataLoader at 2 workers everywhere (MAX_JOBS<=2
+        # concurrent runs x 2 workers stays well inside the available RAM).
+        "--num-workers", "2",
         "--lr", repr(LR),
         "--seed", str(SEED),
         "--task-mode", c["task_mode"],
@@ -262,6 +276,36 @@ def generate(check: bool = False) -> int:
         parser.parse_args(run_cmd(c, 0, smoke=True))
     print(f"[gen] parse check OK: {len(cfgs)} command lines parsed cleanly")
 
+    # ---- WSL offline-cache gate: HF_HUB_OFFLINE=1 only if BOTH SMP encoder
+    # weight sets load from the local HF cache (CPU, offline, timed). ----
+    _probe = r'''
+import os
+os.environ["CUDA_VISIBLE_DEVICES"] = ""
+import segmentation_models_pytorch as smp
+for enc in ("vgg16", "mobilenet_v2"):
+    smp.Unet(enc, in_channels=3, out_channels=1, encoder_weights="imagenet")
+print("OK")
+'''
+    try:
+        import os as _os
+        r = subprocess.run(
+            [str(ROOT / "venv" / "bin" / "python"), "-c", _probe],
+            capture_output=True, text=True, timeout=30,
+            env={**_os.environ, "HF_HUB_OFFLINE": "1",
+                 "NO_ALBUMENTATIONS_UPDATE": "1", "CUDA_VISIBLE_DEVICES": ""},
+        )
+        HF_OFFLINE_OK = (r.returncode == 0 and "OK" in r.stdout)
+    except Exception as ex:  # timeout / missing venv -> treat as cache miss
+        print(f"[gen] HF offline cache probe error: {ex}")
+        HF_OFFLINE_OK = False
+    if HF_OFFLINE_OK:
+        print("[gen] HF offline cache OK: vgg16.imagenet + mobilenet_v2.imagenet "
+              "instantiated offline -> exporting HF_HUB_OFFLINE=1")
+    else:
+        print("[gen] HF offline cache MISS (vgg16/mobilenet_v2 .imagenet not "
+              "cached locally) -> HF_HUB_OFFLINE=1 NOT exported; first run "
+              "will download weights (needs network)")
+
     L: list[str] = []
     L.append("#!/usr/bin/env bash")
     L.append("# run_campaign2_gpu.sh -- Campaign II: 38 configs x 5 folds = 190 runs")
@@ -294,6 +338,15 @@ def generate(check: bool = False) -> int:
     L.append("#   bash scripts/run_campaign2_gpu.sh A|B|C|D   # one block")
     L.append("#   bash scripts/run_campaign2_gpu.sh all    # everything (default)")
     L.append("#")
+    L.append("# WSL hardening: NO_ALBUMENTATIONS_UPDATE=1 (no PyPI probe at import);")
+    L.append("# --num-workers 2 on every run (MAX_JOBS<=2 concurrent x 2 workers stays")
+    L.append("# inside WSL RAM). HF_HUB_OFFLINE=1 is exported only when both SMP")
+    L.append("# encoder weight sets (vgg16/mobilenet_v2 .imagenet) are verified in")
+    L.append("# the local HF cache at generation time.")
+    L.append("export NO_ALBUMENTATIONS_UPDATE=1")
+    if HF_OFFLINE_OK:
+        L.append("export HF_HUB_OFFLINE=1")
+    L.append("")
     L.append("# 38-config audit table (1=no/true):")
     L += audit_table(cfgs)
     L.append("")
@@ -357,6 +410,15 @@ def generate(check: bool = False) -> int:
     L.append("  all)   block_A || exit 1; block_B || exit 1; block_C || exit 1; block_D || exit 1 ;;")
     L.append("  *) echo \"usage: $0 {smoke|A|B|C|D|all}\" >&2; exit 2 ;;")
     L.append("esac")
+    L.append("")
+
+    # Clean up any partial smoke-test artifacts before exit (they are 2-epoch
+    # quarantined probes; leftover partial folds would trip the smoke
+    # skip-if-done check on the next run).
+    L.append('if [ -d "results/campaign2_smoke_test" ]; then')
+    L.append("  echo \"[cleanup] removing partial results/campaign2_smoke_test/\"")
+    L.append("  rm -rf results/campaign2_smoke_test")
+    L.append("fi")
     L.append("")
 
     text = "\n".join(L)

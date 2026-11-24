@@ -683,6 +683,17 @@ def run_reproduction(args: argparse.Namespace) -> dict:
     start_wall = time.time()
     run_results: dict[str, dict] = {}
 
+    def _jsonable_paths(x):
+        """Recursively convert ``Path`` objects to ``str`` so the per-run
+        summary (fold_results carry ``fold_dir`` Paths) is JSON-serializable."""
+        if isinstance(x, Path):
+            return str(x)
+        if isinstance(x, dict):
+            return {k: _jsonable_paths(v) for k, v in x.items()}
+        if isinstance(x, (list, tuple)):
+            return [_jsonable_paths(v) for v in x]
+        return x
+
     for i, (dataset, encoder) in enumerate(runs, start=1):
         run_key = f"{dataset}_{encoder}"
         run_label = args.run_label or run_key
@@ -787,7 +798,10 @@ def run_reproduction(args: argparse.Namespace) -> dict:
             },
             "runs": run_results,
         }
-        atomic_json_write(summary_path, checkpoint_summary)
+        # fold_results carry ``fold_dir`` PosixPath objects (from
+        # train_campaign2_fold); convert them to str so the JSON write at
+        # main.py:790 cannot fail with "PosixPath is not JSON serializable".
+        atomic_json_write(summary_path, _jsonable_paths(checkpoint_summary))
 
     total_sec = time.time() - start_wall
 

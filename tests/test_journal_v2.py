@@ -40,9 +40,11 @@ from src.models import MultiTaskUNet, pcgrad_project
 from src.training import (
     FocalTverskyLoss,
     SoftDiceLoss,
+    _compute_test_disaggregated,
     build_seg_criterion,
     make_inner_val_split,
 )
+from src.utils import atomic_json_write
 
 RNG_SEED = 1234
 
@@ -91,11 +93,13 @@ def test_binary_identity_all_empty():
     assert d1["dice_pos_only"] is None
     assert d1["identity_max_err"] is None  # rho==1 boundary: not asserted
 
-    # all-empty GT but non-empty predictions: q_empty must be 0
+    # all-empty GT but non-empty predictions: q_empty must be 0, and the
+    # empty-score convention applies only to (empty, empty) samples, so each
+    # (nonempty-pred, empty-gt) sample contributes its true Dice = 0.
     o = np.ones((8, 8, 8), dtype=np.float32)
     d2 = compute_disaggregated_dice(o, z, seg_classes=1)
     assert d2["q_empty"] == 0.0
-    assert d2["dice_all_empty1"] == pytest.approx(1.0)  # empty-score convention on empty GT
+    assert d2["dice_all_empty1"] == pytest.approx(0.0)
     assert d2["dice_all_empty0"] == pytest.approx(0.0)
 
 
@@ -755,6 +759,220 @@ def test_multitask_unet_pcgrad_step():
     opt.step()
     for p in model.parameters():
         assert p.grad is None or torch.isfinite(p).all()
+
+
+# ===========================================================================
+# 9. Regression tests for the GPU smoke-test (task-236) bug fixes
+# ===========================================================================
+
+def test_compute_test_disaggregated_binary_4d_identity():
+    """task-236 Bug 1 regression: `_compute_test_disaggregated` on realistic
+    (N,1,H,W) float logits + (N,1,H,W) binary targets with MIXED empty and
+    positive slices must satisfy the disaggregated identity to < 1e-9.
+
+    The smoke runs (tcga_vgg16_joint, siim_vgg16_focal_tversky) crashed here
+    because dice_empty1 scored 1.0 for EVERY empty-GT sample even when the
+    prediction was non-empty (union > 0 -> true Dice is 0, not 1), violating
+    D_all,1 = rho*q_empty + (1-rho)*D_pos.
+    """
+    rng = np.random.RandomState(7)
+    n, h, w = 128, 24, 24
+
+    # Ground-truth masks (N,1,H,W): 40% empty slices, rest random 20% positive.
+    masks = []
+    empty_gt = []
+    for _ in range(n):
+        if rng.rand() < 0.4:
+            m = np.zeros((1, h, w), dtype=np.float32)
+            empty_gt.append(True)
+        else:
+            m = (rng.rand(1, h, w) > 0.8).astype(np.float32)
+            empty_gt.append(bool(m.sum() == 0))
+        masks.append(m)
+    masks = np.stack(masks)
+
+    # Plan which empty-GT slices should predict empty vs non-empty, then build
+    # raw LOGITS (N,1,H,W) that reproduce that plan exactly through the same
+    # sigmoid>0.5 threshold _run_epoch uses. ~50% of empty-GT slices get a
+    # non-empty prediction (the exact failure mode of the smoke run, where
+    # dice_all_empty1 < 1 and q_empty < 1).
+    # Plan: non-empty-GT slices ALWAYS predict non-empty; empty-GT slices are
+    # randomly split (50/50) so the batch has a genuine mix of (empty-gt,
+    # non-empty-pred) slices -- the exact failure mode of the smoke run where
+    # the old code scored every empty-GT slice 1.0 regardless of its
+    # prediction, violating the disaggregated identity.
+    pred_plan = np.zeros(n, dtype=bool)
+    for i in range(n):
+        if not empty_gt[i]:
+            pred_plan[i] = True
+        else:
+            pred_plan[i] = bool(rng.rand() < 0.5)
+    # Ensure the empty-GT cohort is genuinely mixed (not all-empty-pred or
+    # all-nonempty-pred), which is what makes the identity non-trivial.
+    empty_gt_nonempty = [i for i in range(n) if empty_gt[i] and pred_plan[i]]
+    empty_gt_empty = [i for i in range(n) if empty_gt[i] and not pred_plan[i]]
+    if not empty_gt_nonempty or not empty_gt_empty:
+        # flip one so both outcomes exist among empty-GT slices
+        for i in range(n):
+            if empty_gt[i]:
+                pred_plan[i] = not pred_plan[i]
+                break
+    empty_gt_nonempty = [i for i in range(n) if empty_gt[i] and pred_plan[i]]
+    empty_gt_empty = [i for i in range(n) if empty_gt[i] and not pred_plan[i]]
+    assert empty_gt_nonempty and empty_gt_empty, \
+        "need a mix of empty-pred and nonempty-pred among empty-GT slices"
+    # Build logits: positive pixels +4 (sigmoid ~0.98 > 0.5), background -4
+    # (sigmoid ~0.02 < 0.5). Positive-GT slices predict their mask; empty-GT
+    # slices with a non-empty plan get a synthetic 3x3 positive blob, the rest
+    # stay all-background (-> empty prediction).
+    plan_masks = np.where(pred_plan[:, None, None, None],
+                          masks, np.zeros_like(masks))
+    for i in range(n):
+        if empty_gt[i] and pred_plan[i]:
+            plan_masks[i, :, :3, :3] = 1.0  # small positive blob -> non-empty pred
+    logits = (4.0 * (2.0 * plan_masks - 1.0)).astype(np.float32)
+    empty_pred = (logits > 0.0).sum(axis=(1, 2, 3)) == 0
+    empty_pred = [bool(x) for x in empty_pred]
+    # Positive-GT slices never predict empty (their mask pixels are +4).
+    for i in range(n):
+        if not empty_gt[i]:
+            assert not empty_pred[i]
+    # The plan must have been honoured exactly.
+    for i in range(n):
+        if empty_gt[i]:
+            assert empty_pred[i] == (not pred_plan[i])
+    assert 0 < sum(empty_pred) < n, "test wants mixed empty/nonempty preds"
+    assert 0 < sum(empty_gt) < n, "test wants mixed empty/positive GT"
+    assert any(empty_pred[i] for i in range(n) if empty_gt[i]), \
+        "need a mix of empty and non-empty preds AMONG empty-GT slices"
+
+    # Per-sample Dice all1/all0 as computed by _run_epoch (sigmoid>0.5,
+    # empty_score convention), matching the smoke-run artifact contract.
+    pred_bin = (1.0 / (1.0 + np.exp(-logits.astype(np.float64))) > 0.5).astype(np.float32)
+    inter = (pred_bin * masks).sum(axis=(1, 2, 3))
+    union = pred_bin.sum(axis=(1, 2, 3)) + masks.sum(axis=(1, 2, 3))
+    dice_all1 = np.where(union == 0, 1.0, (2.0 * inter) / (union + 1e-8))
+    dice_all0 = np.where(union == 0, 0.0, (2.0 * inter) / (union + 1e-8))
+
+    # Per-sample y_prob (num_classes=2) for the classification block.
+    y_true = (masks.sum(axis=(1, 2, 3)) > 0).astype(np.int64)
+    y_pred = (pred_bin.sum(axis=(1, 2, 3)) > 0).astype(np.int64)
+    y_prob = np.stack([1 - y_pred.astype(np.float32), y_pred.astype(np.float32)])
+
+    info = {
+        "y_true": y_true.tolist(),
+        "y_pred": y_pred.tolist(),
+        "y_prob": y_prob,
+        "per_sample_dice_all1": dice_all1.tolist(),
+        "per_sample_dice_all0": dice_all0.tolist(),
+        "per_sample_dice_fg": [float("nan") if e else float(d)
+                               for e, d in zip(empty_gt, dice_all1)],
+        "empty_gt": empty_gt,
+        "empty_pred": empty_pred,
+    }
+    out = _compute_test_disaggregated(info, seg_classes=1, fg_classes=None)
+
+    dis = out["disaggregated"]
+    assert dis["dice_all_empty1"] is not None
+    assert 0.0 < dis["empty_gt_frac"] < 1.0  # mixed by construction
+    # The disaggregated identity must hold to machine precision (the smoke-run
+    # failure was a 6.4e-01 / 7.2e-01 violation). Verify it on REALISTIC
+    # (N,1,H,W) pred + target masks so compute_disaggregated_dice runs its
+    # true (N,H,W) reduction path.
+    ident = compute_disaggregated_dice(
+        pred_bin.astype(np.float32), masks.astype(np.float32), seg_classes=1,
+    )
+    assert ident["identity_max_err"] is not None
+    assert ident["identity_max_err"] < 1e-9
+    # q_empty must equal P(pred empty | gt empty) over the same slices.
+    n_empty = sum(empty_gt)
+    expect_q = sum(e for e, g in zip(empty_pred, empty_gt) if g) / n_empty
+    assert ident["q_empty"] == pytest.approx(expect_q)
+
+
+def test_pcgrad_run_epoch_enabled_grad_scaler_no_unscale():
+    """task-236 Bug 2 regression: `_run_epoch(grad_method="pcgrad")` with an
+    ENABLED GradScaler must not call scaler.unscale_ (the PCGrad branch
+    assigns unscaled float32 grads manually via autograd.grad and never
+    calls scaler.scale(loss).backward()) and must still step the optimizer.
+    The smoke run panda_vgg16_pcgrad crashed at training.py:1065 with
+    "Attempted unscale_ but _scale is None".
+    """
+    from src.training import _run_epoch
+
+    torch.manual_seed(0)
+    np.random.seed(0)
+    model = _TinyMultiTask(num_classes=3, seg_classes=1)
+    opt = optim.Adam(model.parameters(), lr=1e-3)
+    seg_c = build_seg_criterion("default", 1)
+    cls_c = nn.CrossEntropyLoss()
+    loader = _toy_loader(8, seg_classes=1, num_classes=3)
+
+    # Production creates torch.amp.GradScaler("cuda", enabled=(device=="cuda"));
+    # on CPU it is a DISABLED scaler (scale/step are no-ops). To exercise the
+    # EXACT failure mode of the smoke run (CUDA), use an ENABLED scaler and
+    # instrument it: any call to unscale_/scale (which is what killed
+    # panda_vgg16_pcgrad at epoch 1) must not happen in the PCGrad branch.
+    scaler = torch.amp.GradScaler("cuda", enabled=True)
+    calls = {"unscale_": 0, "scale": 0}
+    real_unscale, real_step, real_scale = (
+        scaler.unscale_, scaler.step, scaler.scale)
+    scaler.unscale_ = lambda opt_: (calls.__setitem__("unscale_", calls["unscale_"] + 1),
+                                    real_unscale(opt_))[1]
+    scaler.scale = lambda loss: (calls.__setitem__("scale", calls["scale"] + 1),
+                                 real_scale(loss))[1]
+    scaler.step = lambda opt_, *a, **k: real_step(opt_, *a, **k)
+
+    before = [p.detach().clone() for p in model.parameters()]
+    tr_loss, _, _, _ = _run_epoch(
+        model, loader, opt, seg_c, cls_c,
+        device="cpu", scaler=scaler, gradnorm=None, seg_classes=1,
+        train=True, static_weights=True,
+        lambda_seg=5.0, lambda_cls=1.0,
+        epoch=1, run_label="pcgrad-enabled-scaler",
+        task_mode="joint", grad_method="pcgrad",
+    )
+    assert np.isfinite(tr_loss)
+    # The PCGrad branch must bypass the scaler entirely: no scale, no unscale.
+    assert calls["unscale_"] == 0, f"unscale_ called {calls['unscale_']}x in pcgrad branch"
+    assert calls["scale"] == 0, f"scale called {calls['scale']}x in pcgrad branch"
+    # And the optimizer must still have taken (finite) steps.
+    changed = any(
+        not torch.equal(b, p.detach()) for b, p in zip(before, model.parameters())
+    )
+    assert changed, "pcgrad branch with enabled scaler did not update weights"
+    for p in model.parameters():
+        assert torch.isfinite(p).all()
+
+
+def test_atomic_json_write_serializes_path_objects(tmp_path):
+    """task-236 Bug 3 regression: atomic_json_write must serialize dicts that
+    contain Path objects (main.py:790 crashed with 'PosixPath is not JSON
+    serializable' on panda_vgg16_512px) and still reject genuinely
+    unsupported types with TypeError."""
+    obj = {
+        "campaign_dir": Path("/tmp/results/campaign2_smoke_test"),
+        "checkpoint": Path("/tmp/results/campaign2_smoke_test/fold_0/best.pt"),
+        "nested": {"list_of_paths": [Path("a/b"), 3]},
+        "plain": "value",
+    }
+    target = tmp_path / "summary.json"
+    atomic_json_write(target, obj)  # must not raise
+
+    import json as _json
+    loaded = _json.loads(target.read_text())
+    assert loaded["campaign_dir"] == "/tmp/results/campaign2_smoke_test"
+    assert loaded["checkpoint"] == "/tmp/results/campaign2_smoke_test/fold_0/best.pt"
+    assert loaded["nested"]["list_of_paths"] == ["a/b", 3]
+    assert loaded["plain"] == "value"
+
+    class _NotSerializable:
+        pass
+
+    with pytest.raises(TypeError):
+        atomic_json_write(tmp_path / "bad.json", {"x": _NotSerializable()})
+    # atomic contract: no partial file left behind on failure
+    assert not (tmp_path / "bad.json").exists()
 
 
 if __name__ == "__main__":

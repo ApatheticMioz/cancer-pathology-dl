@@ -986,10 +986,10 @@ def _run_epoch(
 
                 # --- Journal-v2 gradient-interference telemetry (probes) ---
                 # 20 evenly spaced steps/epoch: unscaled shared-encoder task
-                # gradients -> cosine similarity + norms. Autocast here is
-                # bf16 (NOT loss-scaled: GradScaler is disabled on this stack),
-                # so ``autograd.grad`` on the float32-unscaled losses yields the
-                # true gradients directly (no double-scaling).
+                # gradients -> cosine similarity + norms. On CPU (the CPU test
+                # path) and on the PCGrad branch these are TRUE unscaled
+                # gradients: the autocast/GradScaler stack is either disabled
+                # (CPU) or bypassed (PCGrad assigns manual p.grad floats).
                 if (
                     grad_probe_step_indices is not None
                     and batch_idx in grad_probe_step_indices
@@ -1025,8 +1025,14 @@ def _run_epoch(
                         loss_seg_w, shared_params,
                         retain_graph=True, allow_unused=True,
                     )
-                    # Unscale: bf16 autocast (scale=1.0) -> cast to float32 to
-                    # avoid any bf16 underflow in the projection arithmetic.
+                    # The PCGrad branch NEVER goes through the GradScaler: the
+                    # losses are consumed via autograd.grad (no
+                    # scaler.scale(loss).backward()), so the resulting p.grad
+                    # values are UNSCALED float32. scaler.unscale_(optimizer)
+                    # would raise "Attempted unscale_ but _scale is None" when
+                    # the scaler is ENABLED (CUDA AMP), and scaler.step() would
+                    # no-op the update on an un-unscaled state. We therefore
+                    # clip and step the optimizer directly here.
                     _pg_cls = [None if g is None else g.detach().float() for g in _pg_cls]
                     _pg_seg = [None if g is None else g.detach().float() for g in _pg_seg]
                     _g_cls_p, _g_seg_p = pcgrad_project(shared_params, _pg_cls, _pg_seg)
@@ -1060,9 +1066,11 @@ def _run_epoch(
                         )
                         p.grad = acc
 
+                    # Manual float32 (UNScaled) grads were just assigned to
+                    # p.grad above, so clip them directly (no
+                    # scaler.unscale_ -- there is no scaled state to undo) and
+                    # step the optimizer directly (no scaler.step/update).
                     clip_params = list(model.parameters())
-                    if scaler is not None:
-                        scaler.unscale_(optimizer)  # no-op when disabled (bf16)
                     last_grad_norm = float(
                         torch.nn.utils.clip_grad_norm_(
                             clip_params, max_norm=GRAD_CLIP_MAX_NORM
@@ -1101,17 +1109,22 @@ def _run_epoch(
                             "-> batch skipped (skip %d/%d)",
                             run_label, epoch, batch_idx, fold_skips, GRAD_SKIP_MAX_PER_FOLD,
                         )
+                        # Drop the poisoned grads; no scaler involved (the
+                        # PCGrad branch never calls scaler.scale(loss).backward()),
+                        # so a plain zero_grad fully resets the state.
                         for p in clip_params:
                             if p.grad is not None:
                                 p.grad = None
-                        scaler.update()
                         continue
                     if last_grad_norm > GRAD_CLIP_MAX_NORM:
                         clip_engaged += 1
                     clip_max_norm = max(clip_max_norm, last_grad_norm)
                     clip_sum_norm += last_grad_norm
-                    scaler.step(optimizer)
-                    scaler.update()
+                    optimizer.step()
+                    # PCGrad uses manual per-parameter grads, so clear them for
+                    # the next batch (a plain scaler.step would also zero_grad,
+                    # which we cannot rely on here).
+                    optimizer.zero_grad(set_to_none=True)
                 else:
                     # Default path: static / cls_only / seg_only / GradNorm.
                     optimizer.zero_grad(set_to_none=True)

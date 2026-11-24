@@ -29,6 +29,13 @@
 #   bash scripts/run_campaign2_gpu.sh A|B|C|D   # one block
 #   bash scripts/run_campaign2_gpu.sh all    # everything (default)
 #
+# WSL hardening: NO_ALBUMENTATIONS_UPDATE=1 (no PyPI probe at import);
+# --num-workers 2 on every run (MAX_JOBS<=2 concurrent x 2 workers stays
+# inside WSL RAM). HF_HUB_OFFLINE=1 is exported only when both SMP
+# encoder weight sets (vgg16/mobilenet_v2 .imagenet) are verified in
+# the local HF cache at generation time.
+export NO_ALBUMENTATIONS_UPDATE=1
+
 # 38-config audit table (1=no/true):
 # run_id                      control_id                  blk dataset  encoder        task_mode seg_loss       grad_method       size  bs  ga      lr no_mac best_pt
 # tcga_mobilenet_v2_joint     -                           A   tcga     mobilenet_v2   joint     default        static               -  32   1  0.0001      1       1
@@ -84,27 +91,27 @@ block_A() {
       if [ -f "results/campaign2_controlled/tcga_mobilenet_v2_joint/fold_0/fold_metrics.json" ]; then
         echo "[skip] tcga_mobilenet_v2_joint fold_0 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id tcga_mobilenet_v2_joint --summary-out results/campaign2_controlled/tcga_mobilenet_v2_joint/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id tcga_mobilenet_v2_joint --summary-out results/campaign2_controlled/tcga_mobilenet_v2_joint/summary.json
       fi
       if [ -f "results/campaign2_controlled/tcga_mobilenet_v2_joint/fold_1/fold_metrics.json" ]; then
         echo "[skip] tcga_mobilenet_v2_joint fold_1 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id tcga_mobilenet_v2_joint --summary-out results/campaign2_controlled/tcga_mobilenet_v2_joint/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id tcga_mobilenet_v2_joint --summary-out results/campaign2_controlled/tcga_mobilenet_v2_joint/summary.json
       fi
       if [ -f "results/campaign2_controlled/tcga_mobilenet_v2_joint/fold_2/fold_metrics.json" ]; then
         echo "[skip] tcga_mobilenet_v2_joint fold_2 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id tcga_mobilenet_v2_joint --summary-out results/campaign2_controlled/tcga_mobilenet_v2_joint/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id tcga_mobilenet_v2_joint --summary-out results/campaign2_controlled/tcga_mobilenet_v2_joint/summary.json
       fi
       if [ -f "results/campaign2_controlled/tcga_mobilenet_v2_joint/fold_3/fold_metrics.json" ]; then
         echo "[skip] tcga_mobilenet_v2_joint fold_3 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id tcga_mobilenet_v2_joint --summary-out results/campaign2_controlled/tcga_mobilenet_v2_joint/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id tcga_mobilenet_v2_joint --summary-out results/campaign2_controlled/tcga_mobilenet_v2_joint/summary.json
       fi
       if [ -f "results/campaign2_controlled/tcga_mobilenet_v2_joint/fold_4/fold_metrics.json" ]; then
         echo "[skip] tcga_mobilenet_v2_joint fold_4 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id tcga_mobilenet_v2_joint --summary-out results/campaign2_controlled/tcga_mobilenet_v2_joint/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id tcga_mobilenet_v2_joint --summary-out results/campaign2_controlled/tcga_mobilenet_v2_joint/summary.json
       fi
   ) &
   PIDS+=($!)
@@ -114,27 +121,27 @@ block_A() {
       if [ -f "results/campaign2_controlled/tcga_mobilenet_v2_cls_only/fold_0/fold_metrics.json" ]; then
         echo "[skip] tcga_mobilenet_v2_cls_only fold_0 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_mobilenet_v2_cls_only --control-id tcga_mobilenet_v2_joint --summary-out results/campaign2_controlled/tcga_mobilenet_v2_cls_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_mobilenet_v2_cls_only --control-id tcga_mobilenet_v2_joint --summary-out results/campaign2_controlled/tcga_mobilenet_v2_cls_only/summary.json
       fi
       if [ -f "results/campaign2_controlled/tcga_mobilenet_v2_cls_only/fold_1/fold_metrics.json" ]; then
         echo "[skip] tcga_mobilenet_v2_cls_only fold_1 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_mobilenet_v2_cls_only --control-id tcga_mobilenet_v2_joint --summary-out results/campaign2_controlled/tcga_mobilenet_v2_cls_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_mobilenet_v2_cls_only --control-id tcga_mobilenet_v2_joint --summary-out results/campaign2_controlled/tcga_mobilenet_v2_cls_only/summary.json
       fi
       if [ -f "results/campaign2_controlled/tcga_mobilenet_v2_cls_only/fold_2/fold_metrics.json" ]; then
         echo "[skip] tcga_mobilenet_v2_cls_only fold_2 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_mobilenet_v2_cls_only --control-id tcga_mobilenet_v2_joint --summary-out results/campaign2_controlled/tcga_mobilenet_v2_cls_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_mobilenet_v2_cls_only --control-id tcga_mobilenet_v2_joint --summary-out results/campaign2_controlled/tcga_mobilenet_v2_cls_only/summary.json
       fi
       if [ -f "results/campaign2_controlled/tcga_mobilenet_v2_cls_only/fold_3/fold_metrics.json" ]; then
         echo "[skip] tcga_mobilenet_v2_cls_only fold_3 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_mobilenet_v2_cls_only --control-id tcga_mobilenet_v2_joint --summary-out results/campaign2_controlled/tcga_mobilenet_v2_cls_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_mobilenet_v2_cls_only --control-id tcga_mobilenet_v2_joint --summary-out results/campaign2_controlled/tcga_mobilenet_v2_cls_only/summary.json
       fi
       if [ -f "results/campaign2_controlled/tcga_mobilenet_v2_cls_only/fold_4/fold_metrics.json" ]; then
         echo "[skip] tcga_mobilenet_v2_cls_only fold_4 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_mobilenet_v2_cls_only --control-id tcga_mobilenet_v2_joint --summary-out results/campaign2_controlled/tcga_mobilenet_v2_cls_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_mobilenet_v2_cls_only --control-id tcga_mobilenet_v2_joint --summary-out results/campaign2_controlled/tcga_mobilenet_v2_cls_only/summary.json
       fi
   ) &
   PIDS+=($!)
@@ -144,27 +151,27 @@ block_A() {
       if [ -f "results/campaign2_controlled/tcga_mobilenet_v2_seg_only/fold_0/fold_metrics.json" ]; then
         echo "[skip] tcga_mobilenet_v2_seg_only fold_0 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_mobilenet_v2_seg_only --control-id tcga_mobilenet_v2_joint --summary-out results/campaign2_controlled/tcga_mobilenet_v2_seg_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_mobilenet_v2_seg_only --control-id tcga_mobilenet_v2_joint --summary-out results/campaign2_controlled/tcga_mobilenet_v2_seg_only/summary.json
       fi
       if [ -f "results/campaign2_controlled/tcga_mobilenet_v2_seg_only/fold_1/fold_metrics.json" ]; then
         echo "[skip] tcga_mobilenet_v2_seg_only fold_1 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_mobilenet_v2_seg_only --control-id tcga_mobilenet_v2_joint --summary-out results/campaign2_controlled/tcga_mobilenet_v2_seg_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_mobilenet_v2_seg_only --control-id tcga_mobilenet_v2_joint --summary-out results/campaign2_controlled/tcga_mobilenet_v2_seg_only/summary.json
       fi
       if [ -f "results/campaign2_controlled/tcga_mobilenet_v2_seg_only/fold_2/fold_metrics.json" ]; then
         echo "[skip] tcga_mobilenet_v2_seg_only fold_2 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_mobilenet_v2_seg_only --control-id tcga_mobilenet_v2_joint --summary-out results/campaign2_controlled/tcga_mobilenet_v2_seg_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_mobilenet_v2_seg_only --control-id tcga_mobilenet_v2_joint --summary-out results/campaign2_controlled/tcga_mobilenet_v2_seg_only/summary.json
       fi
       if [ -f "results/campaign2_controlled/tcga_mobilenet_v2_seg_only/fold_3/fold_metrics.json" ]; then
         echo "[skip] tcga_mobilenet_v2_seg_only fold_3 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_mobilenet_v2_seg_only --control-id tcga_mobilenet_v2_joint --summary-out results/campaign2_controlled/tcga_mobilenet_v2_seg_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_mobilenet_v2_seg_only --control-id tcga_mobilenet_v2_joint --summary-out results/campaign2_controlled/tcga_mobilenet_v2_seg_only/summary.json
       fi
       if [ -f "results/campaign2_controlled/tcga_mobilenet_v2_seg_only/fold_4/fold_metrics.json" ]; then
         echo "[skip] tcga_mobilenet_v2_seg_only fold_4 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_mobilenet_v2_seg_only --control-id tcga_mobilenet_v2_joint --summary-out results/campaign2_controlled/tcga_mobilenet_v2_seg_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_mobilenet_v2_seg_only --control-id tcga_mobilenet_v2_joint --summary-out results/campaign2_controlled/tcga_mobilenet_v2_seg_only/summary.json
       fi
   ) &
   PIDS+=($!)
@@ -174,27 +181,27 @@ block_A() {
       if [ -f "results/campaign2_controlled/tcga_vgg16_joint/fold_0/fold_metrics.json" ]; then
         echo "[skip] tcga_vgg16_joint fold_0 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id tcga_vgg16_joint --summary-out results/campaign2_controlled/tcga_vgg16_joint/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id tcga_vgg16_joint --summary-out results/campaign2_controlled/tcga_vgg16_joint/summary.json
       fi
       if [ -f "results/campaign2_controlled/tcga_vgg16_joint/fold_1/fold_metrics.json" ]; then
         echo "[skip] tcga_vgg16_joint fold_1 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id tcga_vgg16_joint --summary-out results/campaign2_controlled/tcga_vgg16_joint/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id tcga_vgg16_joint --summary-out results/campaign2_controlled/tcga_vgg16_joint/summary.json
       fi
       if [ -f "results/campaign2_controlled/tcga_vgg16_joint/fold_2/fold_metrics.json" ]; then
         echo "[skip] tcga_vgg16_joint fold_2 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id tcga_vgg16_joint --summary-out results/campaign2_controlled/tcga_vgg16_joint/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id tcga_vgg16_joint --summary-out results/campaign2_controlled/tcga_vgg16_joint/summary.json
       fi
       if [ -f "results/campaign2_controlled/tcga_vgg16_joint/fold_3/fold_metrics.json" ]; then
         echo "[skip] tcga_vgg16_joint fold_3 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id tcga_vgg16_joint --summary-out results/campaign2_controlled/tcga_vgg16_joint/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id tcga_vgg16_joint --summary-out results/campaign2_controlled/tcga_vgg16_joint/summary.json
       fi
       if [ -f "results/campaign2_controlled/tcga_vgg16_joint/fold_4/fold_metrics.json" ]; then
         echo "[skip] tcga_vgg16_joint fold_4 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id tcga_vgg16_joint --summary-out results/campaign2_controlled/tcga_vgg16_joint/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id tcga_vgg16_joint --summary-out results/campaign2_controlled/tcga_vgg16_joint/summary.json
       fi
   ) &
   PIDS+=($!)
@@ -204,27 +211,27 @@ block_A() {
       if [ -f "results/campaign2_controlled/tcga_vgg16_cls_only/fold_0/fold_metrics.json" ]; then
         echo "[skip] tcga_vgg16_cls_only fold_0 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_vgg16_cls_only --control-id tcga_vgg16_joint --summary-out results/campaign2_controlled/tcga_vgg16_cls_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_vgg16_cls_only --control-id tcga_vgg16_joint --summary-out results/campaign2_controlled/tcga_vgg16_cls_only/summary.json
       fi
       if [ -f "results/campaign2_controlled/tcga_vgg16_cls_only/fold_1/fold_metrics.json" ]; then
         echo "[skip] tcga_vgg16_cls_only fold_1 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_vgg16_cls_only --control-id tcga_vgg16_joint --summary-out results/campaign2_controlled/tcga_vgg16_cls_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_vgg16_cls_only --control-id tcga_vgg16_joint --summary-out results/campaign2_controlled/tcga_vgg16_cls_only/summary.json
       fi
       if [ -f "results/campaign2_controlled/tcga_vgg16_cls_only/fold_2/fold_metrics.json" ]; then
         echo "[skip] tcga_vgg16_cls_only fold_2 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_vgg16_cls_only --control-id tcga_vgg16_joint --summary-out results/campaign2_controlled/tcga_vgg16_cls_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_vgg16_cls_only --control-id tcga_vgg16_joint --summary-out results/campaign2_controlled/tcga_vgg16_cls_only/summary.json
       fi
       if [ -f "results/campaign2_controlled/tcga_vgg16_cls_only/fold_3/fold_metrics.json" ]; then
         echo "[skip] tcga_vgg16_cls_only fold_3 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_vgg16_cls_only --control-id tcga_vgg16_joint --summary-out results/campaign2_controlled/tcga_vgg16_cls_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_vgg16_cls_only --control-id tcga_vgg16_joint --summary-out results/campaign2_controlled/tcga_vgg16_cls_only/summary.json
       fi
       if [ -f "results/campaign2_controlled/tcga_vgg16_cls_only/fold_4/fold_metrics.json" ]; then
         echo "[skip] tcga_vgg16_cls_only fold_4 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_vgg16_cls_only --control-id tcga_vgg16_joint --summary-out results/campaign2_controlled/tcga_vgg16_cls_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_vgg16_cls_only --control-id tcga_vgg16_joint --summary-out results/campaign2_controlled/tcga_vgg16_cls_only/summary.json
       fi
   ) &
   PIDS+=($!)
@@ -234,27 +241,27 @@ block_A() {
       if [ -f "results/campaign2_controlled/tcga_vgg16_seg_only/fold_0/fold_metrics.json" ]; then
         echo "[skip] tcga_vgg16_seg_only fold_0 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_vgg16_seg_only --control-id tcga_vgg16_joint --summary-out results/campaign2_controlled/tcga_vgg16_seg_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_vgg16_seg_only --control-id tcga_vgg16_joint --summary-out results/campaign2_controlled/tcga_vgg16_seg_only/summary.json
       fi
       if [ -f "results/campaign2_controlled/tcga_vgg16_seg_only/fold_1/fold_metrics.json" ]; then
         echo "[skip] tcga_vgg16_seg_only fold_1 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_vgg16_seg_only --control-id tcga_vgg16_joint --summary-out results/campaign2_controlled/tcga_vgg16_seg_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_vgg16_seg_only --control-id tcga_vgg16_joint --summary-out results/campaign2_controlled/tcga_vgg16_seg_only/summary.json
       fi
       if [ -f "results/campaign2_controlled/tcga_vgg16_seg_only/fold_2/fold_metrics.json" ]; then
         echo "[skip] tcga_vgg16_seg_only fold_2 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_vgg16_seg_only --control-id tcga_vgg16_joint --summary-out results/campaign2_controlled/tcga_vgg16_seg_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_vgg16_seg_only --control-id tcga_vgg16_joint --summary-out results/campaign2_controlled/tcga_vgg16_seg_only/summary.json
       fi
       if [ -f "results/campaign2_controlled/tcga_vgg16_seg_only/fold_3/fold_metrics.json" ]; then
         echo "[skip] tcga_vgg16_seg_only fold_3 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_vgg16_seg_only --control-id tcga_vgg16_joint --summary-out results/campaign2_controlled/tcga_vgg16_seg_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_vgg16_seg_only --control-id tcga_vgg16_joint --summary-out results/campaign2_controlled/tcga_vgg16_seg_only/summary.json
       fi
       if [ -f "results/campaign2_controlled/tcga_vgg16_seg_only/fold_4/fold_metrics.json" ]; then
         echo "[skip] tcga_vgg16_seg_only fold_4 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_vgg16_seg_only --control-id tcga_vgg16_joint --summary-out results/campaign2_controlled/tcga_vgg16_seg_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_vgg16_seg_only --control-id tcga_vgg16_joint --summary-out results/campaign2_controlled/tcga_vgg16_seg_only/summary.json
       fi
   ) &
   PIDS+=($!)
@@ -264,27 +271,27 @@ block_A() {
       if [ -f "results/campaign2_controlled/siim_mobilenet_v2_joint/fold_0/fold_metrics.json" ]; then
         echo "[skip] siim_mobilenet_v2_joint fold_0 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets siim --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id siim_mobilenet_v2_joint --summary-out results/campaign2_controlled/siim_mobilenet_v2_joint/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets siim --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id siim_mobilenet_v2_joint --summary-out results/campaign2_controlled/siim_mobilenet_v2_joint/summary.json
       fi
       if [ -f "results/campaign2_controlled/siim_mobilenet_v2_joint/fold_1/fold_metrics.json" ]; then
         echo "[skip] siim_mobilenet_v2_joint fold_1 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets siim --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id siim_mobilenet_v2_joint --summary-out results/campaign2_controlled/siim_mobilenet_v2_joint/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets siim --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id siim_mobilenet_v2_joint --summary-out results/campaign2_controlled/siim_mobilenet_v2_joint/summary.json
       fi
       if [ -f "results/campaign2_controlled/siim_mobilenet_v2_joint/fold_2/fold_metrics.json" ]; then
         echo "[skip] siim_mobilenet_v2_joint fold_2 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets siim --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id siim_mobilenet_v2_joint --summary-out results/campaign2_controlled/siim_mobilenet_v2_joint/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets siim --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id siim_mobilenet_v2_joint --summary-out results/campaign2_controlled/siim_mobilenet_v2_joint/summary.json
       fi
       if [ -f "results/campaign2_controlled/siim_mobilenet_v2_joint/fold_3/fold_metrics.json" ]; then
         echo "[skip] siim_mobilenet_v2_joint fold_3 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets siim --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id siim_mobilenet_v2_joint --summary-out results/campaign2_controlled/siim_mobilenet_v2_joint/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets siim --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id siim_mobilenet_v2_joint --summary-out results/campaign2_controlled/siim_mobilenet_v2_joint/summary.json
       fi
       if [ -f "results/campaign2_controlled/siim_mobilenet_v2_joint/fold_4/fold_metrics.json" ]; then
         echo "[skip] siim_mobilenet_v2_joint fold_4 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets siim --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id siim_mobilenet_v2_joint --summary-out results/campaign2_controlled/siim_mobilenet_v2_joint/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets siim --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id siim_mobilenet_v2_joint --summary-out results/campaign2_controlled/siim_mobilenet_v2_joint/summary.json
       fi
   ) &
   PIDS+=($!)
@@ -294,27 +301,27 @@ block_A() {
       if [ -f "results/campaign2_controlled/siim_mobilenet_v2_cls_only/fold_0/fold_metrics.json" ]; then
         echo "[skip] siim_mobilenet_v2_cls_only fold_0 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets siim --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id siim_mobilenet_v2_cls_only --control-id siim_mobilenet_v2_joint --summary-out results/campaign2_controlled/siim_mobilenet_v2_cls_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets siim --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id siim_mobilenet_v2_cls_only --control-id siim_mobilenet_v2_joint --summary-out results/campaign2_controlled/siim_mobilenet_v2_cls_only/summary.json
       fi
       if [ -f "results/campaign2_controlled/siim_mobilenet_v2_cls_only/fold_1/fold_metrics.json" ]; then
         echo "[skip] siim_mobilenet_v2_cls_only fold_1 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets siim --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id siim_mobilenet_v2_cls_only --control-id siim_mobilenet_v2_joint --summary-out results/campaign2_controlled/siim_mobilenet_v2_cls_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets siim --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id siim_mobilenet_v2_cls_only --control-id siim_mobilenet_v2_joint --summary-out results/campaign2_controlled/siim_mobilenet_v2_cls_only/summary.json
       fi
       if [ -f "results/campaign2_controlled/siim_mobilenet_v2_cls_only/fold_2/fold_metrics.json" ]; then
         echo "[skip] siim_mobilenet_v2_cls_only fold_2 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets siim --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id siim_mobilenet_v2_cls_only --control-id siim_mobilenet_v2_joint --summary-out results/campaign2_controlled/siim_mobilenet_v2_cls_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets siim --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id siim_mobilenet_v2_cls_only --control-id siim_mobilenet_v2_joint --summary-out results/campaign2_controlled/siim_mobilenet_v2_cls_only/summary.json
       fi
       if [ -f "results/campaign2_controlled/siim_mobilenet_v2_cls_only/fold_3/fold_metrics.json" ]; then
         echo "[skip] siim_mobilenet_v2_cls_only fold_3 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets siim --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id siim_mobilenet_v2_cls_only --control-id siim_mobilenet_v2_joint --summary-out results/campaign2_controlled/siim_mobilenet_v2_cls_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets siim --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id siim_mobilenet_v2_cls_only --control-id siim_mobilenet_v2_joint --summary-out results/campaign2_controlled/siim_mobilenet_v2_cls_only/summary.json
       fi
       if [ -f "results/campaign2_controlled/siim_mobilenet_v2_cls_only/fold_4/fold_metrics.json" ]; then
         echo "[skip] siim_mobilenet_v2_cls_only fold_4 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets siim --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id siim_mobilenet_v2_cls_only --control-id siim_mobilenet_v2_joint --summary-out results/campaign2_controlled/siim_mobilenet_v2_cls_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets siim --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id siim_mobilenet_v2_cls_only --control-id siim_mobilenet_v2_joint --summary-out results/campaign2_controlled/siim_mobilenet_v2_cls_only/summary.json
       fi
   ) &
   PIDS+=($!)
@@ -324,27 +331,27 @@ block_A() {
       if [ -f "results/campaign2_controlled/siim_mobilenet_v2_seg_only/fold_0/fold_metrics.json" ]; then
         echo "[skip] siim_mobilenet_v2_seg_only fold_0 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets siim --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id siim_mobilenet_v2_seg_only --control-id siim_mobilenet_v2_joint --summary-out results/campaign2_controlled/siim_mobilenet_v2_seg_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets siim --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id siim_mobilenet_v2_seg_only --control-id siim_mobilenet_v2_joint --summary-out results/campaign2_controlled/siim_mobilenet_v2_seg_only/summary.json
       fi
       if [ -f "results/campaign2_controlled/siim_mobilenet_v2_seg_only/fold_1/fold_metrics.json" ]; then
         echo "[skip] siim_mobilenet_v2_seg_only fold_1 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets siim --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id siim_mobilenet_v2_seg_only --control-id siim_mobilenet_v2_joint --summary-out results/campaign2_controlled/siim_mobilenet_v2_seg_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets siim --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id siim_mobilenet_v2_seg_only --control-id siim_mobilenet_v2_joint --summary-out results/campaign2_controlled/siim_mobilenet_v2_seg_only/summary.json
       fi
       if [ -f "results/campaign2_controlled/siim_mobilenet_v2_seg_only/fold_2/fold_metrics.json" ]; then
         echo "[skip] siim_mobilenet_v2_seg_only fold_2 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets siim --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id siim_mobilenet_v2_seg_only --control-id siim_mobilenet_v2_joint --summary-out results/campaign2_controlled/siim_mobilenet_v2_seg_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets siim --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id siim_mobilenet_v2_seg_only --control-id siim_mobilenet_v2_joint --summary-out results/campaign2_controlled/siim_mobilenet_v2_seg_only/summary.json
       fi
       if [ -f "results/campaign2_controlled/siim_mobilenet_v2_seg_only/fold_3/fold_metrics.json" ]; then
         echo "[skip] siim_mobilenet_v2_seg_only fold_3 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets siim --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id siim_mobilenet_v2_seg_only --control-id siim_mobilenet_v2_joint --summary-out results/campaign2_controlled/siim_mobilenet_v2_seg_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets siim --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id siim_mobilenet_v2_seg_only --control-id siim_mobilenet_v2_joint --summary-out results/campaign2_controlled/siim_mobilenet_v2_seg_only/summary.json
       fi
       if [ -f "results/campaign2_controlled/siim_mobilenet_v2_seg_only/fold_4/fold_metrics.json" ]; then
         echo "[skip] siim_mobilenet_v2_seg_only fold_4 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets siim --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id siim_mobilenet_v2_seg_only --control-id siim_mobilenet_v2_joint --summary-out results/campaign2_controlled/siim_mobilenet_v2_seg_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets siim --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id siim_mobilenet_v2_seg_only --control-id siim_mobilenet_v2_joint --summary-out results/campaign2_controlled/siim_mobilenet_v2_seg_only/summary.json
       fi
   ) &
   PIDS+=($!)
@@ -354,27 +361,27 @@ block_A() {
       if [ -f "results/campaign2_controlled/siim_vgg16_joint/fold_0/fold_metrics.json" ]; then
         echo "[skip] siim_vgg16_joint fold_0 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets siim --encoders vgg16 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id siim_vgg16_joint --summary-out results/campaign2_controlled/siim_vgg16_joint/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets siim --encoders vgg16 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id siim_vgg16_joint --summary-out results/campaign2_controlled/siim_vgg16_joint/summary.json
       fi
       if [ -f "results/campaign2_controlled/siim_vgg16_joint/fold_1/fold_metrics.json" ]; then
         echo "[skip] siim_vgg16_joint fold_1 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets siim --encoders vgg16 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id siim_vgg16_joint --summary-out results/campaign2_controlled/siim_vgg16_joint/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets siim --encoders vgg16 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id siim_vgg16_joint --summary-out results/campaign2_controlled/siim_vgg16_joint/summary.json
       fi
       if [ -f "results/campaign2_controlled/siim_vgg16_joint/fold_2/fold_metrics.json" ]; then
         echo "[skip] siim_vgg16_joint fold_2 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets siim --encoders vgg16 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id siim_vgg16_joint --summary-out results/campaign2_controlled/siim_vgg16_joint/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets siim --encoders vgg16 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id siim_vgg16_joint --summary-out results/campaign2_controlled/siim_vgg16_joint/summary.json
       fi
       if [ -f "results/campaign2_controlled/siim_vgg16_joint/fold_3/fold_metrics.json" ]; then
         echo "[skip] siim_vgg16_joint fold_3 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets siim --encoders vgg16 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id siim_vgg16_joint --summary-out results/campaign2_controlled/siim_vgg16_joint/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets siim --encoders vgg16 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id siim_vgg16_joint --summary-out results/campaign2_controlled/siim_vgg16_joint/summary.json
       fi
       if [ -f "results/campaign2_controlled/siim_vgg16_joint/fold_4/fold_metrics.json" ]; then
         echo "[skip] siim_vgg16_joint fold_4 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets siim --encoders vgg16 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id siim_vgg16_joint --summary-out results/campaign2_controlled/siim_vgg16_joint/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets siim --encoders vgg16 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id siim_vgg16_joint --summary-out results/campaign2_controlled/siim_vgg16_joint/summary.json
       fi
   ) &
   PIDS+=($!)
@@ -384,27 +391,27 @@ block_A() {
       if [ -f "results/campaign2_controlled/siim_vgg16_cls_only/fold_0/fold_metrics.json" ]; then
         echo "[skip] siim_vgg16_cls_only fold_0 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets siim --encoders vgg16 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id siim_vgg16_cls_only --control-id siim_vgg16_joint --summary-out results/campaign2_controlled/siim_vgg16_cls_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets siim --encoders vgg16 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id siim_vgg16_cls_only --control-id siim_vgg16_joint --summary-out results/campaign2_controlled/siim_vgg16_cls_only/summary.json
       fi
       if [ -f "results/campaign2_controlled/siim_vgg16_cls_only/fold_1/fold_metrics.json" ]; then
         echo "[skip] siim_vgg16_cls_only fold_1 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets siim --encoders vgg16 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id siim_vgg16_cls_only --control-id siim_vgg16_joint --summary-out results/campaign2_controlled/siim_vgg16_cls_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets siim --encoders vgg16 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id siim_vgg16_cls_only --control-id siim_vgg16_joint --summary-out results/campaign2_controlled/siim_vgg16_cls_only/summary.json
       fi
       if [ -f "results/campaign2_controlled/siim_vgg16_cls_only/fold_2/fold_metrics.json" ]; then
         echo "[skip] siim_vgg16_cls_only fold_2 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets siim --encoders vgg16 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id siim_vgg16_cls_only --control-id siim_vgg16_joint --summary-out results/campaign2_controlled/siim_vgg16_cls_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets siim --encoders vgg16 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id siim_vgg16_cls_only --control-id siim_vgg16_joint --summary-out results/campaign2_controlled/siim_vgg16_cls_only/summary.json
       fi
       if [ -f "results/campaign2_controlled/siim_vgg16_cls_only/fold_3/fold_metrics.json" ]; then
         echo "[skip] siim_vgg16_cls_only fold_3 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets siim --encoders vgg16 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id siim_vgg16_cls_only --control-id siim_vgg16_joint --summary-out results/campaign2_controlled/siim_vgg16_cls_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets siim --encoders vgg16 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id siim_vgg16_cls_only --control-id siim_vgg16_joint --summary-out results/campaign2_controlled/siim_vgg16_cls_only/summary.json
       fi
       if [ -f "results/campaign2_controlled/siim_vgg16_cls_only/fold_4/fold_metrics.json" ]; then
         echo "[skip] siim_vgg16_cls_only fold_4 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets siim --encoders vgg16 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id siim_vgg16_cls_only --control-id siim_vgg16_joint --summary-out results/campaign2_controlled/siim_vgg16_cls_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets siim --encoders vgg16 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id siim_vgg16_cls_only --control-id siim_vgg16_joint --summary-out results/campaign2_controlled/siim_vgg16_cls_only/summary.json
       fi
   ) &
   PIDS+=($!)
@@ -414,27 +421,27 @@ block_A() {
       if [ -f "results/campaign2_controlled/siim_vgg16_seg_only/fold_0/fold_metrics.json" ]; then
         echo "[skip] siim_vgg16_seg_only fold_0 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets siim --encoders vgg16 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id siim_vgg16_seg_only --control-id siim_vgg16_joint --summary-out results/campaign2_controlled/siim_vgg16_seg_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets siim --encoders vgg16 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id siim_vgg16_seg_only --control-id siim_vgg16_joint --summary-out results/campaign2_controlled/siim_vgg16_seg_only/summary.json
       fi
       if [ -f "results/campaign2_controlled/siim_vgg16_seg_only/fold_1/fold_metrics.json" ]; then
         echo "[skip] siim_vgg16_seg_only fold_1 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets siim --encoders vgg16 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id siim_vgg16_seg_only --control-id siim_vgg16_joint --summary-out results/campaign2_controlled/siim_vgg16_seg_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets siim --encoders vgg16 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id siim_vgg16_seg_only --control-id siim_vgg16_joint --summary-out results/campaign2_controlled/siim_vgg16_seg_only/summary.json
       fi
       if [ -f "results/campaign2_controlled/siim_vgg16_seg_only/fold_2/fold_metrics.json" ]; then
         echo "[skip] siim_vgg16_seg_only fold_2 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets siim --encoders vgg16 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id siim_vgg16_seg_only --control-id siim_vgg16_joint --summary-out results/campaign2_controlled/siim_vgg16_seg_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets siim --encoders vgg16 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id siim_vgg16_seg_only --control-id siim_vgg16_joint --summary-out results/campaign2_controlled/siim_vgg16_seg_only/summary.json
       fi
       if [ -f "results/campaign2_controlled/siim_vgg16_seg_only/fold_3/fold_metrics.json" ]; then
         echo "[skip] siim_vgg16_seg_only fold_3 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets siim --encoders vgg16 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id siim_vgg16_seg_only --control-id siim_vgg16_joint --summary-out results/campaign2_controlled/siim_vgg16_seg_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets siim --encoders vgg16 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id siim_vgg16_seg_only --control-id siim_vgg16_joint --summary-out results/campaign2_controlled/siim_vgg16_seg_only/summary.json
       fi
       if [ -f "results/campaign2_controlled/siim_vgg16_seg_only/fold_4/fold_metrics.json" ]; then
         echo "[skip] siim_vgg16_seg_only fold_4 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets siim --encoders vgg16 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id siim_vgg16_seg_only --control-id siim_vgg16_joint --summary-out results/campaign2_controlled/siim_vgg16_seg_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets siim --encoders vgg16 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id siim_vgg16_seg_only --control-id siim_vgg16_joint --summary-out results/campaign2_controlled/siim_vgg16_seg_only/summary.json
       fi
   ) &
   PIDS+=($!)
@@ -444,27 +451,27 @@ block_A() {
       if [ -f "results/campaign2_controlled/panda_mobilenet_v2_joint/fold_0/fold_metrics.json" ]; then
         echo "[skip] panda_mobilenet_v2_joint fold_0 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets panda --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id panda_mobilenet_v2_joint --summary-out results/campaign2_controlled/panda_mobilenet_v2_joint/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets panda --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id panda_mobilenet_v2_joint --summary-out results/campaign2_controlled/panda_mobilenet_v2_joint/summary.json
       fi
       if [ -f "results/campaign2_controlled/panda_mobilenet_v2_joint/fold_1/fold_metrics.json" ]; then
         echo "[skip] panda_mobilenet_v2_joint fold_1 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets panda --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id panda_mobilenet_v2_joint --summary-out results/campaign2_controlled/panda_mobilenet_v2_joint/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets panda --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id panda_mobilenet_v2_joint --summary-out results/campaign2_controlled/panda_mobilenet_v2_joint/summary.json
       fi
       if [ -f "results/campaign2_controlled/panda_mobilenet_v2_joint/fold_2/fold_metrics.json" ]; then
         echo "[skip] panda_mobilenet_v2_joint fold_2 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets panda --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id panda_mobilenet_v2_joint --summary-out results/campaign2_controlled/panda_mobilenet_v2_joint/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets panda --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id panda_mobilenet_v2_joint --summary-out results/campaign2_controlled/panda_mobilenet_v2_joint/summary.json
       fi
       if [ -f "results/campaign2_controlled/panda_mobilenet_v2_joint/fold_3/fold_metrics.json" ]; then
         echo "[skip] panda_mobilenet_v2_joint fold_3 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets panda --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id panda_mobilenet_v2_joint --summary-out results/campaign2_controlled/panda_mobilenet_v2_joint/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets panda --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id panda_mobilenet_v2_joint --summary-out results/campaign2_controlled/panda_mobilenet_v2_joint/summary.json
       fi
       if [ -f "results/campaign2_controlled/panda_mobilenet_v2_joint/fold_4/fold_metrics.json" ]; then
         echo "[skip] panda_mobilenet_v2_joint fold_4 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets panda --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id panda_mobilenet_v2_joint --summary-out results/campaign2_controlled/panda_mobilenet_v2_joint/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets panda --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id panda_mobilenet_v2_joint --summary-out results/campaign2_controlled/panda_mobilenet_v2_joint/summary.json
       fi
   ) &
   PIDS+=($!)
@@ -474,27 +481,27 @@ block_A() {
       if [ -f "results/campaign2_controlled/panda_mobilenet_v2_cls_only/fold_0/fold_metrics.json" ]; then
         echo "[skip] panda_mobilenet_v2_cls_only fold_0 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets panda --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_mobilenet_v2_cls_only --control-id panda_mobilenet_v2_joint --summary-out results/campaign2_controlled/panda_mobilenet_v2_cls_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets panda --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_mobilenet_v2_cls_only --control-id panda_mobilenet_v2_joint --summary-out results/campaign2_controlled/panda_mobilenet_v2_cls_only/summary.json
       fi
       if [ -f "results/campaign2_controlled/panda_mobilenet_v2_cls_only/fold_1/fold_metrics.json" ]; then
         echo "[skip] panda_mobilenet_v2_cls_only fold_1 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets panda --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_mobilenet_v2_cls_only --control-id panda_mobilenet_v2_joint --summary-out results/campaign2_controlled/panda_mobilenet_v2_cls_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets panda --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_mobilenet_v2_cls_only --control-id panda_mobilenet_v2_joint --summary-out results/campaign2_controlled/panda_mobilenet_v2_cls_only/summary.json
       fi
       if [ -f "results/campaign2_controlled/panda_mobilenet_v2_cls_only/fold_2/fold_metrics.json" ]; then
         echo "[skip] panda_mobilenet_v2_cls_only fold_2 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets panda --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_mobilenet_v2_cls_only --control-id panda_mobilenet_v2_joint --summary-out results/campaign2_controlled/panda_mobilenet_v2_cls_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets panda --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_mobilenet_v2_cls_only --control-id panda_mobilenet_v2_joint --summary-out results/campaign2_controlled/panda_mobilenet_v2_cls_only/summary.json
       fi
       if [ -f "results/campaign2_controlled/panda_mobilenet_v2_cls_only/fold_3/fold_metrics.json" ]; then
         echo "[skip] panda_mobilenet_v2_cls_only fold_3 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets panda --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_mobilenet_v2_cls_only --control-id panda_mobilenet_v2_joint --summary-out results/campaign2_controlled/panda_mobilenet_v2_cls_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets panda --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_mobilenet_v2_cls_only --control-id panda_mobilenet_v2_joint --summary-out results/campaign2_controlled/panda_mobilenet_v2_cls_only/summary.json
       fi
       if [ -f "results/campaign2_controlled/panda_mobilenet_v2_cls_only/fold_4/fold_metrics.json" ]; then
         echo "[skip] panda_mobilenet_v2_cls_only fold_4 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets panda --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_mobilenet_v2_cls_only --control-id panda_mobilenet_v2_joint --summary-out results/campaign2_controlled/panda_mobilenet_v2_cls_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets panda --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_mobilenet_v2_cls_only --control-id panda_mobilenet_v2_joint --summary-out results/campaign2_controlled/panda_mobilenet_v2_cls_only/summary.json
       fi
   ) &
   PIDS+=($!)
@@ -504,27 +511,27 @@ block_A() {
       if [ -f "results/campaign2_controlled/panda_mobilenet_v2_seg_only/fold_0/fold_metrics.json" ]; then
         echo "[skip] panda_mobilenet_v2_seg_only fold_0 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets panda --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_mobilenet_v2_seg_only --control-id panda_mobilenet_v2_joint --summary-out results/campaign2_controlled/panda_mobilenet_v2_seg_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets panda --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_mobilenet_v2_seg_only --control-id panda_mobilenet_v2_joint --summary-out results/campaign2_controlled/panda_mobilenet_v2_seg_only/summary.json
       fi
       if [ -f "results/campaign2_controlled/panda_mobilenet_v2_seg_only/fold_1/fold_metrics.json" ]; then
         echo "[skip] panda_mobilenet_v2_seg_only fold_1 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets panda --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_mobilenet_v2_seg_only --control-id panda_mobilenet_v2_joint --summary-out results/campaign2_controlled/panda_mobilenet_v2_seg_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets panda --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_mobilenet_v2_seg_only --control-id panda_mobilenet_v2_joint --summary-out results/campaign2_controlled/panda_mobilenet_v2_seg_only/summary.json
       fi
       if [ -f "results/campaign2_controlled/panda_mobilenet_v2_seg_only/fold_2/fold_metrics.json" ]; then
         echo "[skip] panda_mobilenet_v2_seg_only fold_2 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets panda --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_mobilenet_v2_seg_only --control-id panda_mobilenet_v2_joint --summary-out results/campaign2_controlled/panda_mobilenet_v2_seg_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets panda --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_mobilenet_v2_seg_only --control-id panda_mobilenet_v2_joint --summary-out results/campaign2_controlled/panda_mobilenet_v2_seg_only/summary.json
       fi
       if [ -f "results/campaign2_controlled/panda_mobilenet_v2_seg_only/fold_3/fold_metrics.json" ]; then
         echo "[skip] panda_mobilenet_v2_seg_only fold_3 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets panda --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_mobilenet_v2_seg_only --control-id panda_mobilenet_v2_joint --summary-out results/campaign2_controlled/panda_mobilenet_v2_seg_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets panda --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_mobilenet_v2_seg_only --control-id panda_mobilenet_v2_joint --summary-out results/campaign2_controlled/panda_mobilenet_v2_seg_only/summary.json
       fi
       if [ -f "results/campaign2_controlled/panda_mobilenet_v2_seg_only/fold_4/fold_metrics.json" ]; then
         echo "[skip] panda_mobilenet_v2_seg_only fold_4 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets panda --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_mobilenet_v2_seg_only --control-id panda_mobilenet_v2_joint --summary-out results/campaign2_controlled/panda_mobilenet_v2_seg_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets panda --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_mobilenet_v2_seg_only --control-id panda_mobilenet_v2_joint --summary-out results/campaign2_controlled/panda_mobilenet_v2_seg_only/summary.json
       fi
   ) &
   PIDS+=($!)
@@ -534,27 +541,27 @@ block_A() {
       if [ -f "results/campaign2_controlled/panda_vgg16_joint/fold_0/fold_metrics.json" ]; then
         echo "[skip] panda_vgg16_joint fold_0 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_joint/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_joint/summary.json
       fi
       if [ -f "results/campaign2_controlled/panda_vgg16_joint/fold_1/fold_metrics.json" ]; then
         echo "[skip] panda_vgg16_joint fold_1 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_joint/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_joint/summary.json
       fi
       if [ -f "results/campaign2_controlled/panda_vgg16_joint/fold_2/fold_metrics.json" ]; then
         echo "[skip] panda_vgg16_joint fold_2 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_joint/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_joint/summary.json
       fi
       if [ -f "results/campaign2_controlled/panda_vgg16_joint/fold_3/fold_metrics.json" ]; then
         echo "[skip] panda_vgg16_joint fold_3 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_joint/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_joint/summary.json
       fi
       if [ -f "results/campaign2_controlled/panda_vgg16_joint/fold_4/fold_metrics.json" ]; then
         echo "[skip] panda_vgg16_joint fold_4 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_joint/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_joint/summary.json
       fi
   ) &
   PIDS+=($!)
@@ -564,27 +571,27 @@ block_A() {
       if [ -f "results/campaign2_controlled/panda_vgg16_cls_only/fold_0/fold_metrics.json" ]; then
         echo "[skip] panda_vgg16_cls_only fold_0 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_cls_only --control-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_cls_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_cls_only --control-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_cls_only/summary.json
       fi
       if [ -f "results/campaign2_controlled/panda_vgg16_cls_only/fold_1/fold_metrics.json" ]; then
         echo "[skip] panda_vgg16_cls_only fold_1 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_cls_only --control-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_cls_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_cls_only --control-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_cls_only/summary.json
       fi
       if [ -f "results/campaign2_controlled/panda_vgg16_cls_only/fold_2/fold_metrics.json" ]; then
         echo "[skip] panda_vgg16_cls_only fold_2 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_cls_only --control-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_cls_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_cls_only --control-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_cls_only/summary.json
       fi
       if [ -f "results/campaign2_controlled/panda_vgg16_cls_only/fold_3/fold_metrics.json" ]; then
         echo "[skip] panda_vgg16_cls_only fold_3 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_cls_only --control-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_cls_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_cls_only --control-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_cls_only/summary.json
       fi
       if [ -f "results/campaign2_controlled/panda_vgg16_cls_only/fold_4/fold_metrics.json" ]; then
         echo "[skip] panda_vgg16_cls_only fold_4 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_cls_only --control-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_cls_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_cls_only --control-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_cls_only/summary.json
       fi
   ) &
   PIDS+=($!)
@@ -594,27 +601,27 @@ block_A() {
       if [ -f "results/campaign2_controlled/panda_vgg16_seg_only/fold_0/fold_metrics.json" ]; then
         echo "[skip] panda_vgg16_seg_only fold_0 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_seg_only --control-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_seg_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_seg_only --control-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_seg_only/summary.json
       fi
       if [ -f "results/campaign2_controlled/panda_vgg16_seg_only/fold_1/fold_metrics.json" ]; then
         echo "[skip] panda_vgg16_seg_only fold_1 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_seg_only --control-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_seg_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_seg_only --control-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_seg_only/summary.json
       fi
       if [ -f "results/campaign2_controlled/panda_vgg16_seg_only/fold_2/fold_metrics.json" ]; then
         echo "[skip] panda_vgg16_seg_only fold_2 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_seg_only --control-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_seg_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_seg_only --control-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_seg_only/summary.json
       fi
       if [ -f "results/campaign2_controlled/panda_vgg16_seg_only/fold_3/fold_metrics.json" ]; then
         echo "[skip] panda_vgg16_seg_only fold_3 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_seg_only --control-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_seg_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_seg_only --control-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_seg_only/summary.json
       fi
       if [ -f "results/campaign2_controlled/panda_vgg16_seg_only/fold_4/fold_metrics.json" ]; then
         echo "[skip] panda_vgg16_seg_only fold_4 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_seg_only --control-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_seg_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_seg_only --control-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_seg_only/summary.json
       fi
   ) &
   PIDS+=($!)
@@ -624,27 +631,27 @@ block_A() {
       if [ -f "results/campaign2_controlled/pannuke_mobilenet_v2_joint/fold_0/fold_metrics.json" ]; then
         echo "[skip] pannuke_mobilenet_v2_joint fold_0 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets pannuke --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id pannuke_mobilenet_v2_joint --summary-out results/campaign2_controlled/pannuke_mobilenet_v2_joint/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets pannuke --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id pannuke_mobilenet_v2_joint --summary-out results/campaign2_controlled/pannuke_mobilenet_v2_joint/summary.json
       fi
       if [ -f "results/campaign2_controlled/pannuke_mobilenet_v2_joint/fold_1/fold_metrics.json" ]; then
         echo "[skip] pannuke_mobilenet_v2_joint fold_1 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets pannuke --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id pannuke_mobilenet_v2_joint --summary-out results/campaign2_controlled/pannuke_mobilenet_v2_joint/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets pannuke --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id pannuke_mobilenet_v2_joint --summary-out results/campaign2_controlled/pannuke_mobilenet_v2_joint/summary.json
       fi
       if [ -f "results/campaign2_controlled/pannuke_mobilenet_v2_joint/fold_2/fold_metrics.json" ]; then
         echo "[skip] pannuke_mobilenet_v2_joint fold_2 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets pannuke --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id pannuke_mobilenet_v2_joint --summary-out results/campaign2_controlled/pannuke_mobilenet_v2_joint/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets pannuke --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id pannuke_mobilenet_v2_joint --summary-out results/campaign2_controlled/pannuke_mobilenet_v2_joint/summary.json
       fi
       if [ -f "results/campaign2_controlled/pannuke_mobilenet_v2_joint/fold_3/fold_metrics.json" ]; then
         echo "[skip] pannuke_mobilenet_v2_joint fold_3 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets pannuke --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id pannuke_mobilenet_v2_joint --summary-out results/campaign2_controlled/pannuke_mobilenet_v2_joint/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets pannuke --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id pannuke_mobilenet_v2_joint --summary-out results/campaign2_controlled/pannuke_mobilenet_v2_joint/summary.json
       fi
       if [ -f "results/campaign2_controlled/pannuke_mobilenet_v2_joint/fold_4/fold_metrics.json" ]; then
         echo "[skip] pannuke_mobilenet_v2_joint fold_4 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets pannuke --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id pannuke_mobilenet_v2_joint --summary-out results/campaign2_controlled/pannuke_mobilenet_v2_joint/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets pannuke --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id pannuke_mobilenet_v2_joint --summary-out results/campaign2_controlled/pannuke_mobilenet_v2_joint/summary.json
       fi
   ) &
   PIDS+=($!)
@@ -654,27 +661,27 @@ block_A() {
       if [ -f "results/campaign2_controlled/pannuke_mobilenet_v2_cls_only/fold_0/fold_metrics.json" ]; then
         echo "[skip] pannuke_mobilenet_v2_cls_only fold_0 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets pannuke --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id pannuke_mobilenet_v2_cls_only --control-id pannuke_mobilenet_v2_joint --summary-out results/campaign2_controlled/pannuke_mobilenet_v2_cls_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets pannuke --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id pannuke_mobilenet_v2_cls_only --control-id pannuke_mobilenet_v2_joint --summary-out results/campaign2_controlled/pannuke_mobilenet_v2_cls_only/summary.json
       fi
       if [ -f "results/campaign2_controlled/pannuke_mobilenet_v2_cls_only/fold_1/fold_metrics.json" ]; then
         echo "[skip] pannuke_mobilenet_v2_cls_only fold_1 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets pannuke --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id pannuke_mobilenet_v2_cls_only --control-id pannuke_mobilenet_v2_joint --summary-out results/campaign2_controlled/pannuke_mobilenet_v2_cls_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets pannuke --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id pannuke_mobilenet_v2_cls_only --control-id pannuke_mobilenet_v2_joint --summary-out results/campaign2_controlled/pannuke_mobilenet_v2_cls_only/summary.json
       fi
       if [ -f "results/campaign2_controlled/pannuke_mobilenet_v2_cls_only/fold_2/fold_metrics.json" ]; then
         echo "[skip] pannuke_mobilenet_v2_cls_only fold_2 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets pannuke --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id pannuke_mobilenet_v2_cls_only --control-id pannuke_mobilenet_v2_joint --summary-out results/campaign2_controlled/pannuke_mobilenet_v2_cls_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets pannuke --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id pannuke_mobilenet_v2_cls_only --control-id pannuke_mobilenet_v2_joint --summary-out results/campaign2_controlled/pannuke_mobilenet_v2_cls_only/summary.json
       fi
       if [ -f "results/campaign2_controlled/pannuke_mobilenet_v2_cls_only/fold_3/fold_metrics.json" ]; then
         echo "[skip] pannuke_mobilenet_v2_cls_only fold_3 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets pannuke --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id pannuke_mobilenet_v2_cls_only --control-id pannuke_mobilenet_v2_joint --summary-out results/campaign2_controlled/pannuke_mobilenet_v2_cls_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets pannuke --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id pannuke_mobilenet_v2_cls_only --control-id pannuke_mobilenet_v2_joint --summary-out results/campaign2_controlled/pannuke_mobilenet_v2_cls_only/summary.json
       fi
       if [ -f "results/campaign2_controlled/pannuke_mobilenet_v2_cls_only/fold_4/fold_metrics.json" ]; then
         echo "[skip] pannuke_mobilenet_v2_cls_only fold_4 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets pannuke --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id pannuke_mobilenet_v2_cls_only --control-id pannuke_mobilenet_v2_joint --summary-out results/campaign2_controlled/pannuke_mobilenet_v2_cls_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets pannuke --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id pannuke_mobilenet_v2_cls_only --control-id pannuke_mobilenet_v2_joint --summary-out results/campaign2_controlled/pannuke_mobilenet_v2_cls_only/summary.json
       fi
   ) &
   PIDS+=($!)
@@ -684,27 +691,27 @@ block_A() {
       if [ -f "results/campaign2_controlled/pannuke_mobilenet_v2_seg_only/fold_0/fold_metrics.json" ]; then
         echo "[skip] pannuke_mobilenet_v2_seg_only fold_0 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets pannuke --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id pannuke_mobilenet_v2_seg_only --control-id pannuke_mobilenet_v2_joint --summary-out results/campaign2_controlled/pannuke_mobilenet_v2_seg_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets pannuke --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id pannuke_mobilenet_v2_seg_only --control-id pannuke_mobilenet_v2_joint --summary-out results/campaign2_controlled/pannuke_mobilenet_v2_seg_only/summary.json
       fi
       if [ -f "results/campaign2_controlled/pannuke_mobilenet_v2_seg_only/fold_1/fold_metrics.json" ]; then
         echo "[skip] pannuke_mobilenet_v2_seg_only fold_1 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets pannuke --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id pannuke_mobilenet_v2_seg_only --control-id pannuke_mobilenet_v2_joint --summary-out results/campaign2_controlled/pannuke_mobilenet_v2_seg_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets pannuke --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id pannuke_mobilenet_v2_seg_only --control-id pannuke_mobilenet_v2_joint --summary-out results/campaign2_controlled/pannuke_mobilenet_v2_seg_only/summary.json
       fi
       if [ -f "results/campaign2_controlled/pannuke_mobilenet_v2_seg_only/fold_2/fold_metrics.json" ]; then
         echo "[skip] pannuke_mobilenet_v2_seg_only fold_2 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets pannuke --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id pannuke_mobilenet_v2_seg_only --control-id pannuke_mobilenet_v2_joint --summary-out results/campaign2_controlled/pannuke_mobilenet_v2_seg_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets pannuke --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id pannuke_mobilenet_v2_seg_only --control-id pannuke_mobilenet_v2_joint --summary-out results/campaign2_controlled/pannuke_mobilenet_v2_seg_only/summary.json
       fi
       if [ -f "results/campaign2_controlled/pannuke_mobilenet_v2_seg_only/fold_3/fold_metrics.json" ]; then
         echo "[skip] pannuke_mobilenet_v2_seg_only fold_3 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets pannuke --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id pannuke_mobilenet_v2_seg_only --control-id pannuke_mobilenet_v2_joint --summary-out results/campaign2_controlled/pannuke_mobilenet_v2_seg_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets pannuke --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id pannuke_mobilenet_v2_seg_only --control-id pannuke_mobilenet_v2_joint --summary-out results/campaign2_controlled/pannuke_mobilenet_v2_seg_only/summary.json
       fi
       if [ -f "results/campaign2_controlled/pannuke_mobilenet_v2_seg_only/fold_4/fold_metrics.json" ]; then
         echo "[skip] pannuke_mobilenet_v2_seg_only fold_4 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets pannuke --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id pannuke_mobilenet_v2_seg_only --control-id pannuke_mobilenet_v2_joint --summary-out results/campaign2_controlled/pannuke_mobilenet_v2_seg_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets pannuke --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id pannuke_mobilenet_v2_seg_only --control-id pannuke_mobilenet_v2_joint --summary-out results/campaign2_controlled/pannuke_mobilenet_v2_seg_only/summary.json
       fi
   ) &
   PIDS+=($!)
@@ -714,27 +721,27 @@ block_A() {
       if [ -f "results/campaign2_controlled/pannuke_vgg16_joint/fold_0/fold_metrics.json" ]; then
         echo "[skip] pannuke_vgg16_joint fold_0 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets pannuke --encoders vgg16 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id pannuke_vgg16_joint --summary-out results/campaign2_controlled/pannuke_vgg16_joint/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets pannuke --encoders vgg16 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id pannuke_vgg16_joint --summary-out results/campaign2_controlled/pannuke_vgg16_joint/summary.json
       fi
       if [ -f "results/campaign2_controlled/pannuke_vgg16_joint/fold_1/fold_metrics.json" ]; then
         echo "[skip] pannuke_vgg16_joint fold_1 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets pannuke --encoders vgg16 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id pannuke_vgg16_joint --summary-out results/campaign2_controlled/pannuke_vgg16_joint/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets pannuke --encoders vgg16 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id pannuke_vgg16_joint --summary-out results/campaign2_controlled/pannuke_vgg16_joint/summary.json
       fi
       if [ -f "results/campaign2_controlled/pannuke_vgg16_joint/fold_2/fold_metrics.json" ]; then
         echo "[skip] pannuke_vgg16_joint fold_2 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets pannuke --encoders vgg16 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id pannuke_vgg16_joint --summary-out results/campaign2_controlled/pannuke_vgg16_joint/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets pannuke --encoders vgg16 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id pannuke_vgg16_joint --summary-out results/campaign2_controlled/pannuke_vgg16_joint/summary.json
       fi
       if [ -f "results/campaign2_controlled/pannuke_vgg16_joint/fold_3/fold_metrics.json" ]; then
         echo "[skip] pannuke_vgg16_joint fold_3 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets pannuke --encoders vgg16 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id pannuke_vgg16_joint --summary-out results/campaign2_controlled/pannuke_vgg16_joint/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets pannuke --encoders vgg16 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id pannuke_vgg16_joint --summary-out results/campaign2_controlled/pannuke_vgg16_joint/summary.json
       fi
       if [ -f "results/campaign2_controlled/pannuke_vgg16_joint/fold_4/fold_metrics.json" ]; then
         echo "[skip] pannuke_vgg16_joint fold_4 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets pannuke --encoders vgg16 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id pannuke_vgg16_joint --summary-out results/campaign2_controlled/pannuke_vgg16_joint/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets pannuke --encoders vgg16 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id pannuke_vgg16_joint --summary-out results/campaign2_controlled/pannuke_vgg16_joint/summary.json
       fi
   ) &
   PIDS+=($!)
@@ -744,27 +751,27 @@ block_A() {
       if [ -f "results/campaign2_controlled/pannuke_vgg16_cls_only/fold_0/fold_metrics.json" ]; then
         echo "[skip] pannuke_vgg16_cls_only fold_0 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets pannuke --encoders vgg16 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id pannuke_vgg16_cls_only --control-id pannuke_vgg16_joint --summary-out results/campaign2_controlled/pannuke_vgg16_cls_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets pannuke --encoders vgg16 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id pannuke_vgg16_cls_only --control-id pannuke_vgg16_joint --summary-out results/campaign2_controlled/pannuke_vgg16_cls_only/summary.json
       fi
       if [ -f "results/campaign2_controlled/pannuke_vgg16_cls_only/fold_1/fold_metrics.json" ]; then
         echo "[skip] pannuke_vgg16_cls_only fold_1 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets pannuke --encoders vgg16 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id pannuke_vgg16_cls_only --control-id pannuke_vgg16_joint --summary-out results/campaign2_controlled/pannuke_vgg16_cls_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets pannuke --encoders vgg16 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id pannuke_vgg16_cls_only --control-id pannuke_vgg16_joint --summary-out results/campaign2_controlled/pannuke_vgg16_cls_only/summary.json
       fi
       if [ -f "results/campaign2_controlled/pannuke_vgg16_cls_only/fold_2/fold_metrics.json" ]; then
         echo "[skip] pannuke_vgg16_cls_only fold_2 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets pannuke --encoders vgg16 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id pannuke_vgg16_cls_only --control-id pannuke_vgg16_joint --summary-out results/campaign2_controlled/pannuke_vgg16_cls_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets pannuke --encoders vgg16 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id pannuke_vgg16_cls_only --control-id pannuke_vgg16_joint --summary-out results/campaign2_controlled/pannuke_vgg16_cls_only/summary.json
       fi
       if [ -f "results/campaign2_controlled/pannuke_vgg16_cls_only/fold_3/fold_metrics.json" ]; then
         echo "[skip] pannuke_vgg16_cls_only fold_3 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets pannuke --encoders vgg16 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id pannuke_vgg16_cls_only --control-id pannuke_vgg16_joint --summary-out results/campaign2_controlled/pannuke_vgg16_cls_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets pannuke --encoders vgg16 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id pannuke_vgg16_cls_only --control-id pannuke_vgg16_joint --summary-out results/campaign2_controlled/pannuke_vgg16_cls_only/summary.json
       fi
       if [ -f "results/campaign2_controlled/pannuke_vgg16_cls_only/fold_4/fold_metrics.json" ]; then
         echo "[skip] pannuke_vgg16_cls_only fold_4 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets pannuke --encoders vgg16 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id pannuke_vgg16_cls_only --control-id pannuke_vgg16_joint --summary-out results/campaign2_controlled/pannuke_vgg16_cls_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets pannuke --encoders vgg16 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id pannuke_vgg16_cls_only --control-id pannuke_vgg16_joint --summary-out results/campaign2_controlled/pannuke_vgg16_cls_only/summary.json
       fi
   ) &
   PIDS+=($!)
@@ -774,27 +781,27 @@ block_A() {
       if [ -f "results/campaign2_controlled/pannuke_vgg16_seg_only/fold_0/fold_metrics.json" ]; then
         echo "[skip] pannuke_vgg16_seg_only fold_0 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets pannuke --encoders vgg16 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id pannuke_vgg16_seg_only --control-id pannuke_vgg16_joint --summary-out results/campaign2_controlled/pannuke_vgg16_seg_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets pannuke --encoders vgg16 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id pannuke_vgg16_seg_only --control-id pannuke_vgg16_joint --summary-out results/campaign2_controlled/pannuke_vgg16_seg_only/summary.json
       fi
       if [ -f "results/campaign2_controlled/pannuke_vgg16_seg_only/fold_1/fold_metrics.json" ]; then
         echo "[skip] pannuke_vgg16_seg_only fold_1 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets pannuke --encoders vgg16 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id pannuke_vgg16_seg_only --control-id pannuke_vgg16_joint --summary-out results/campaign2_controlled/pannuke_vgg16_seg_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets pannuke --encoders vgg16 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id pannuke_vgg16_seg_only --control-id pannuke_vgg16_joint --summary-out results/campaign2_controlled/pannuke_vgg16_seg_only/summary.json
       fi
       if [ -f "results/campaign2_controlled/pannuke_vgg16_seg_only/fold_2/fold_metrics.json" ]; then
         echo "[skip] pannuke_vgg16_seg_only fold_2 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets pannuke --encoders vgg16 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id pannuke_vgg16_seg_only --control-id pannuke_vgg16_joint --summary-out results/campaign2_controlled/pannuke_vgg16_seg_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets pannuke --encoders vgg16 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id pannuke_vgg16_seg_only --control-id pannuke_vgg16_joint --summary-out results/campaign2_controlled/pannuke_vgg16_seg_only/summary.json
       fi
       if [ -f "results/campaign2_controlled/pannuke_vgg16_seg_only/fold_3/fold_metrics.json" ]; then
         echo "[skip] pannuke_vgg16_seg_only fold_3 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets pannuke --encoders vgg16 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id pannuke_vgg16_seg_only --control-id pannuke_vgg16_joint --summary-out results/campaign2_controlled/pannuke_vgg16_seg_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets pannuke --encoders vgg16 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id pannuke_vgg16_seg_only --control-id pannuke_vgg16_joint --summary-out results/campaign2_controlled/pannuke_vgg16_seg_only/summary.json
       fi
       if [ -f "results/campaign2_controlled/pannuke_vgg16_seg_only/fold_4/fold_metrics.json" ]; then
         echo "[skip] pannuke_vgg16_seg_only fold_4 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets pannuke --encoders vgg16 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id pannuke_vgg16_seg_only --control-id pannuke_vgg16_joint --summary-out results/campaign2_controlled/pannuke_vgg16_seg_only/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets pannuke --encoders vgg16 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id pannuke_vgg16_seg_only --control-id pannuke_vgg16_joint --summary-out results/campaign2_controlled/pannuke_vgg16_seg_only/summary.json
       fi
   ) &
   PIDS+=($!)
@@ -811,27 +818,27 @@ block_B() {
       if [ -f "results/campaign2_controlled/siim_mobilenet_v2_bce_dice/fold_0/fold_metrics.json" ]; then
         echo "[skip] siim_mobilenet_v2_bce_dice fold_0 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets siim --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss bce_dice --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id siim_mobilenet_v2_bce_dice --control-id siim_mobilenet_v2_joint --summary-out results/campaign2_controlled/siim_mobilenet_v2_bce_dice/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets siim --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss bce_dice --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id siim_mobilenet_v2_bce_dice --control-id siim_mobilenet_v2_joint --summary-out results/campaign2_controlled/siim_mobilenet_v2_bce_dice/summary.json
       fi
       if [ -f "results/campaign2_controlled/siim_mobilenet_v2_bce_dice/fold_1/fold_metrics.json" ]; then
         echo "[skip] siim_mobilenet_v2_bce_dice fold_1 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets siim --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss bce_dice --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id siim_mobilenet_v2_bce_dice --control-id siim_mobilenet_v2_joint --summary-out results/campaign2_controlled/siim_mobilenet_v2_bce_dice/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets siim --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss bce_dice --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id siim_mobilenet_v2_bce_dice --control-id siim_mobilenet_v2_joint --summary-out results/campaign2_controlled/siim_mobilenet_v2_bce_dice/summary.json
       fi
       if [ -f "results/campaign2_controlled/siim_mobilenet_v2_bce_dice/fold_2/fold_metrics.json" ]; then
         echo "[skip] siim_mobilenet_v2_bce_dice fold_2 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets siim --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss bce_dice --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id siim_mobilenet_v2_bce_dice --control-id siim_mobilenet_v2_joint --summary-out results/campaign2_controlled/siim_mobilenet_v2_bce_dice/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets siim --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss bce_dice --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id siim_mobilenet_v2_bce_dice --control-id siim_mobilenet_v2_joint --summary-out results/campaign2_controlled/siim_mobilenet_v2_bce_dice/summary.json
       fi
       if [ -f "results/campaign2_controlled/siim_mobilenet_v2_bce_dice/fold_3/fold_metrics.json" ]; then
         echo "[skip] siim_mobilenet_v2_bce_dice fold_3 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets siim --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss bce_dice --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id siim_mobilenet_v2_bce_dice --control-id siim_mobilenet_v2_joint --summary-out results/campaign2_controlled/siim_mobilenet_v2_bce_dice/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets siim --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss bce_dice --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id siim_mobilenet_v2_bce_dice --control-id siim_mobilenet_v2_joint --summary-out results/campaign2_controlled/siim_mobilenet_v2_bce_dice/summary.json
       fi
       if [ -f "results/campaign2_controlled/siim_mobilenet_v2_bce_dice/fold_4/fold_metrics.json" ]; then
         echo "[skip] siim_mobilenet_v2_bce_dice fold_4 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets siim --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss bce_dice --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id siim_mobilenet_v2_bce_dice --control-id siim_mobilenet_v2_joint --summary-out results/campaign2_controlled/siim_mobilenet_v2_bce_dice/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets siim --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss bce_dice --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id siim_mobilenet_v2_bce_dice --control-id siim_mobilenet_v2_joint --summary-out results/campaign2_controlled/siim_mobilenet_v2_bce_dice/summary.json
       fi
   ) &
   PIDS+=($!)
@@ -841,27 +848,27 @@ block_B() {
       if [ -f "results/campaign2_controlled/siim_mobilenet_v2_focal_tversky/fold_0/fold_metrics.json" ]; then
         echo "[skip] siim_mobilenet_v2_focal_tversky fold_0 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets siim --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss focal_tversky --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id siim_mobilenet_v2_focal_tversky --control-id siim_mobilenet_v2_joint --summary-out results/campaign2_controlled/siim_mobilenet_v2_focal_tversky/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets siim --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss focal_tversky --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id siim_mobilenet_v2_focal_tversky --control-id siim_mobilenet_v2_joint --summary-out results/campaign2_controlled/siim_mobilenet_v2_focal_tversky/summary.json
       fi
       if [ -f "results/campaign2_controlled/siim_mobilenet_v2_focal_tversky/fold_1/fold_metrics.json" ]; then
         echo "[skip] siim_mobilenet_v2_focal_tversky fold_1 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets siim --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss focal_tversky --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id siim_mobilenet_v2_focal_tversky --control-id siim_mobilenet_v2_joint --summary-out results/campaign2_controlled/siim_mobilenet_v2_focal_tversky/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets siim --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss focal_tversky --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id siim_mobilenet_v2_focal_tversky --control-id siim_mobilenet_v2_joint --summary-out results/campaign2_controlled/siim_mobilenet_v2_focal_tversky/summary.json
       fi
       if [ -f "results/campaign2_controlled/siim_mobilenet_v2_focal_tversky/fold_2/fold_metrics.json" ]; then
         echo "[skip] siim_mobilenet_v2_focal_tversky fold_2 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets siim --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss focal_tversky --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id siim_mobilenet_v2_focal_tversky --control-id siim_mobilenet_v2_joint --summary-out results/campaign2_controlled/siim_mobilenet_v2_focal_tversky/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets siim --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss focal_tversky --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id siim_mobilenet_v2_focal_tversky --control-id siim_mobilenet_v2_joint --summary-out results/campaign2_controlled/siim_mobilenet_v2_focal_tversky/summary.json
       fi
       if [ -f "results/campaign2_controlled/siim_mobilenet_v2_focal_tversky/fold_3/fold_metrics.json" ]; then
         echo "[skip] siim_mobilenet_v2_focal_tversky fold_3 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets siim --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss focal_tversky --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id siim_mobilenet_v2_focal_tversky --control-id siim_mobilenet_v2_joint --summary-out results/campaign2_controlled/siim_mobilenet_v2_focal_tversky/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets siim --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss focal_tversky --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id siim_mobilenet_v2_focal_tversky --control-id siim_mobilenet_v2_joint --summary-out results/campaign2_controlled/siim_mobilenet_v2_focal_tversky/summary.json
       fi
       if [ -f "results/campaign2_controlled/siim_mobilenet_v2_focal_tversky/fold_4/fold_metrics.json" ]; then
         echo "[skip] siim_mobilenet_v2_focal_tversky fold_4 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets siim --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss focal_tversky --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id siim_mobilenet_v2_focal_tversky --control-id siim_mobilenet_v2_joint --summary-out results/campaign2_controlled/siim_mobilenet_v2_focal_tversky/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets siim --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss focal_tversky --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id siim_mobilenet_v2_focal_tversky --control-id siim_mobilenet_v2_joint --summary-out results/campaign2_controlled/siim_mobilenet_v2_focal_tversky/summary.json
       fi
   ) &
   PIDS+=($!)
@@ -871,27 +878,27 @@ block_B() {
       if [ -f "results/campaign2_controlled/siim_vgg16_bce_dice/fold_0/fold_metrics.json" ]; then
         echo "[skip] siim_vgg16_bce_dice fold_0 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets siim --encoders vgg16 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss bce_dice --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id siim_vgg16_bce_dice --control-id siim_vgg16_joint --summary-out results/campaign2_controlled/siim_vgg16_bce_dice/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets siim --encoders vgg16 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss bce_dice --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id siim_vgg16_bce_dice --control-id siim_vgg16_joint --summary-out results/campaign2_controlled/siim_vgg16_bce_dice/summary.json
       fi
       if [ -f "results/campaign2_controlled/siim_vgg16_bce_dice/fold_1/fold_metrics.json" ]; then
         echo "[skip] siim_vgg16_bce_dice fold_1 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets siim --encoders vgg16 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss bce_dice --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id siim_vgg16_bce_dice --control-id siim_vgg16_joint --summary-out results/campaign2_controlled/siim_vgg16_bce_dice/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets siim --encoders vgg16 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss bce_dice --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id siim_vgg16_bce_dice --control-id siim_vgg16_joint --summary-out results/campaign2_controlled/siim_vgg16_bce_dice/summary.json
       fi
       if [ -f "results/campaign2_controlled/siim_vgg16_bce_dice/fold_2/fold_metrics.json" ]; then
         echo "[skip] siim_vgg16_bce_dice fold_2 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets siim --encoders vgg16 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss bce_dice --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id siim_vgg16_bce_dice --control-id siim_vgg16_joint --summary-out results/campaign2_controlled/siim_vgg16_bce_dice/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets siim --encoders vgg16 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss bce_dice --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id siim_vgg16_bce_dice --control-id siim_vgg16_joint --summary-out results/campaign2_controlled/siim_vgg16_bce_dice/summary.json
       fi
       if [ -f "results/campaign2_controlled/siim_vgg16_bce_dice/fold_3/fold_metrics.json" ]; then
         echo "[skip] siim_vgg16_bce_dice fold_3 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets siim --encoders vgg16 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss bce_dice --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id siim_vgg16_bce_dice --control-id siim_vgg16_joint --summary-out results/campaign2_controlled/siim_vgg16_bce_dice/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets siim --encoders vgg16 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss bce_dice --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id siim_vgg16_bce_dice --control-id siim_vgg16_joint --summary-out results/campaign2_controlled/siim_vgg16_bce_dice/summary.json
       fi
       if [ -f "results/campaign2_controlled/siim_vgg16_bce_dice/fold_4/fold_metrics.json" ]; then
         echo "[skip] siim_vgg16_bce_dice fold_4 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets siim --encoders vgg16 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss bce_dice --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id siim_vgg16_bce_dice --control-id siim_vgg16_joint --summary-out results/campaign2_controlled/siim_vgg16_bce_dice/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets siim --encoders vgg16 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss bce_dice --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id siim_vgg16_bce_dice --control-id siim_vgg16_joint --summary-out results/campaign2_controlled/siim_vgg16_bce_dice/summary.json
       fi
   ) &
   PIDS+=($!)
@@ -901,27 +908,27 @@ block_B() {
       if [ -f "results/campaign2_controlled/siim_vgg16_focal_tversky/fold_0/fold_metrics.json" ]; then
         echo "[skip] siim_vgg16_focal_tversky fold_0 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets siim --encoders vgg16 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss focal_tversky --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id siim_vgg16_focal_tversky --control-id siim_vgg16_joint --summary-out results/campaign2_controlled/siim_vgg16_focal_tversky/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets siim --encoders vgg16 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss focal_tversky --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id siim_vgg16_focal_tversky --control-id siim_vgg16_joint --summary-out results/campaign2_controlled/siim_vgg16_focal_tversky/summary.json
       fi
       if [ -f "results/campaign2_controlled/siim_vgg16_focal_tversky/fold_1/fold_metrics.json" ]; then
         echo "[skip] siim_vgg16_focal_tversky fold_1 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets siim --encoders vgg16 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss focal_tversky --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id siim_vgg16_focal_tversky --control-id siim_vgg16_joint --summary-out results/campaign2_controlled/siim_vgg16_focal_tversky/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets siim --encoders vgg16 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss focal_tversky --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id siim_vgg16_focal_tversky --control-id siim_vgg16_joint --summary-out results/campaign2_controlled/siim_vgg16_focal_tversky/summary.json
       fi
       if [ -f "results/campaign2_controlled/siim_vgg16_focal_tversky/fold_2/fold_metrics.json" ]; then
         echo "[skip] siim_vgg16_focal_tversky fold_2 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets siim --encoders vgg16 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss focal_tversky --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id siim_vgg16_focal_tversky --control-id siim_vgg16_joint --summary-out results/campaign2_controlled/siim_vgg16_focal_tversky/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets siim --encoders vgg16 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss focal_tversky --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id siim_vgg16_focal_tversky --control-id siim_vgg16_joint --summary-out results/campaign2_controlled/siim_vgg16_focal_tversky/summary.json
       fi
       if [ -f "results/campaign2_controlled/siim_vgg16_focal_tversky/fold_3/fold_metrics.json" ]; then
         echo "[skip] siim_vgg16_focal_tversky fold_3 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets siim --encoders vgg16 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss focal_tversky --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id siim_vgg16_focal_tversky --control-id siim_vgg16_joint --summary-out results/campaign2_controlled/siim_vgg16_focal_tversky/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets siim --encoders vgg16 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss focal_tversky --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id siim_vgg16_focal_tversky --control-id siim_vgg16_joint --summary-out results/campaign2_controlled/siim_vgg16_focal_tversky/summary.json
       fi
       if [ -f "results/campaign2_controlled/siim_vgg16_focal_tversky/fold_4/fold_metrics.json" ]; then
         echo "[skip] siim_vgg16_focal_tversky fold_4 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets siim --encoders vgg16 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss focal_tversky --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id siim_vgg16_focal_tversky --control-id siim_vgg16_joint --summary-out results/campaign2_controlled/siim_vgg16_focal_tversky/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets siim --encoders vgg16 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss focal_tversky --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id siim_vgg16_focal_tversky --control-id siim_vgg16_joint --summary-out results/campaign2_controlled/siim_vgg16_focal_tversky/summary.json
       fi
   ) &
   PIDS+=($!)
@@ -938,27 +945,27 @@ block_C() {
       if [ -f "results/campaign2_controlled/panda_vgg16_gradnorm_param/fold_0/fold_metrics.json" ]; then
         echo "[skip] panda_vgg16_gradnorm_param fold_0 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method gradnorm_param --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_gradnorm_param --control-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_gradnorm_param/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method gradnorm_param --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_gradnorm_param --control-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_gradnorm_param/summary.json
       fi
       if [ -f "results/campaign2_controlled/panda_vgg16_gradnorm_param/fold_1/fold_metrics.json" ]; then
         echo "[skip] panda_vgg16_gradnorm_param fold_1 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method gradnorm_param --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_gradnorm_param --control-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_gradnorm_param/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method gradnorm_param --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_gradnorm_param --control-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_gradnorm_param/summary.json
       fi
       if [ -f "results/campaign2_controlled/panda_vgg16_gradnorm_param/fold_2/fold_metrics.json" ]; then
         echo "[skip] panda_vgg16_gradnorm_param fold_2 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method gradnorm_param --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_gradnorm_param --control-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_gradnorm_param/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method gradnorm_param --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_gradnorm_param --control-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_gradnorm_param/summary.json
       fi
       if [ -f "results/campaign2_controlled/panda_vgg16_gradnorm_param/fold_3/fold_metrics.json" ]; then
         echo "[skip] panda_vgg16_gradnorm_param fold_3 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method gradnorm_param --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_gradnorm_param --control-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_gradnorm_param/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method gradnorm_param --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_gradnorm_param --control-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_gradnorm_param/summary.json
       fi
       if [ -f "results/campaign2_controlled/panda_vgg16_gradnorm_param/fold_4/fold_metrics.json" ]; then
         echo "[skip] panda_vgg16_gradnorm_param fold_4 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method gradnorm_param --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_gradnorm_param --control-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_gradnorm_param/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method gradnorm_param --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_gradnorm_param --control-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_gradnorm_param/summary.json
       fi
   ) &
   PIDS+=($!)
@@ -968,27 +975,27 @@ block_C() {
       if [ -f "results/campaign2_controlled/panda_vgg16_gradnorm_canon/fold_0/fold_metrics.json" ]; then
         echo "[skip] panda_vgg16_gradnorm_canon fold_0 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method gradnorm_canon --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_gradnorm_canon --control-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_gradnorm_canon/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method gradnorm_canon --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_gradnorm_canon --control-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_gradnorm_canon/summary.json
       fi
       if [ -f "results/campaign2_controlled/panda_vgg16_gradnorm_canon/fold_1/fold_metrics.json" ]; then
         echo "[skip] panda_vgg16_gradnorm_canon fold_1 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method gradnorm_canon --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_gradnorm_canon --control-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_gradnorm_canon/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method gradnorm_canon --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_gradnorm_canon --control-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_gradnorm_canon/summary.json
       fi
       if [ -f "results/campaign2_controlled/panda_vgg16_gradnorm_canon/fold_2/fold_metrics.json" ]; then
         echo "[skip] panda_vgg16_gradnorm_canon fold_2 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method gradnorm_canon --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_gradnorm_canon --control-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_gradnorm_canon/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method gradnorm_canon --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_gradnorm_canon --control-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_gradnorm_canon/summary.json
       fi
       if [ -f "results/campaign2_controlled/panda_vgg16_gradnorm_canon/fold_3/fold_metrics.json" ]; then
         echo "[skip] panda_vgg16_gradnorm_canon fold_3 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method gradnorm_canon --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_gradnorm_canon --control-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_gradnorm_canon/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method gradnorm_canon --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_gradnorm_canon --control-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_gradnorm_canon/summary.json
       fi
       if [ -f "results/campaign2_controlled/panda_vgg16_gradnorm_canon/fold_4/fold_metrics.json" ]; then
         echo "[skip] panda_vgg16_gradnorm_canon fold_4 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method gradnorm_canon --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_gradnorm_canon --control-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_gradnorm_canon/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method gradnorm_canon --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_gradnorm_canon --control-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_gradnorm_canon/summary.json
       fi
   ) &
   PIDS+=($!)
@@ -998,27 +1005,27 @@ block_C() {
       if [ -f "results/campaign2_controlled/panda_vgg16_pcgrad/fold_0/fold_metrics.json" ]; then
         echo "[skip] panda_vgg16_pcgrad fold_0 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method pcgrad --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_pcgrad --control-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_pcgrad/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method pcgrad --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_pcgrad --control-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_pcgrad/summary.json
       fi
       if [ -f "results/campaign2_controlled/panda_vgg16_pcgrad/fold_1/fold_metrics.json" ]; then
         echo "[skip] panda_vgg16_pcgrad fold_1 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method pcgrad --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_pcgrad --control-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_pcgrad/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method pcgrad --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_pcgrad --control-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_pcgrad/summary.json
       fi
       if [ -f "results/campaign2_controlled/panda_vgg16_pcgrad/fold_2/fold_metrics.json" ]; then
         echo "[skip] panda_vgg16_pcgrad fold_2 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method pcgrad --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_pcgrad --control-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_pcgrad/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method pcgrad --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_pcgrad --control-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_pcgrad/summary.json
       fi
       if [ -f "results/campaign2_controlled/panda_vgg16_pcgrad/fold_3/fold_metrics.json" ]; then
         echo "[skip] panda_vgg16_pcgrad fold_3 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method pcgrad --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_pcgrad --control-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_pcgrad/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method pcgrad --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_pcgrad --control-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_pcgrad/summary.json
       fi
       if [ -f "results/campaign2_controlled/panda_vgg16_pcgrad/fold_4/fold_metrics.json" ]; then
         echo "[skip] panda_vgg16_pcgrad fold_4 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method pcgrad --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_pcgrad --control-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_pcgrad/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method pcgrad --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_pcgrad --control-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_pcgrad/summary.json
       fi
   ) &
   PIDS+=($!)
@@ -1028,27 +1035,27 @@ block_C() {
       if [ -f "results/campaign2_controlled/tcga_vgg16_gradnorm_param/fold_0/fold_metrics.json" ]; then
         echo "[skip] tcga_vgg16_gradnorm_param fold_0 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method gradnorm_param --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_vgg16_gradnorm_param --control-id tcga_vgg16_joint --summary-out results/campaign2_controlled/tcga_vgg16_gradnorm_param/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method gradnorm_param --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_vgg16_gradnorm_param --control-id tcga_vgg16_joint --summary-out results/campaign2_controlled/tcga_vgg16_gradnorm_param/summary.json
       fi
       if [ -f "results/campaign2_controlled/tcga_vgg16_gradnorm_param/fold_1/fold_metrics.json" ]; then
         echo "[skip] tcga_vgg16_gradnorm_param fold_1 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method gradnorm_param --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_vgg16_gradnorm_param --control-id tcga_vgg16_joint --summary-out results/campaign2_controlled/tcga_vgg16_gradnorm_param/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method gradnorm_param --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_vgg16_gradnorm_param --control-id tcga_vgg16_joint --summary-out results/campaign2_controlled/tcga_vgg16_gradnorm_param/summary.json
       fi
       if [ -f "results/campaign2_controlled/tcga_vgg16_gradnorm_param/fold_2/fold_metrics.json" ]; then
         echo "[skip] tcga_vgg16_gradnorm_param fold_2 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method gradnorm_param --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_vgg16_gradnorm_param --control-id tcga_vgg16_joint --summary-out results/campaign2_controlled/tcga_vgg16_gradnorm_param/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method gradnorm_param --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_vgg16_gradnorm_param --control-id tcga_vgg16_joint --summary-out results/campaign2_controlled/tcga_vgg16_gradnorm_param/summary.json
       fi
       if [ -f "results/campaign2_controlled/tcga_vgg16_gradnorm_param/fold_3/fold_metrics.json" ]; then
         echo "[skip] tcga_vgg16_gradnorm_param fold_3 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method gradnorm_param --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_vgg16_gradnorm_param --control-id tcga_vgg16_joint --summary-out results/campaign2_controlled/tcga_vgg16_gradnorm_param/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method gradnorm_param --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_vgg16_gradnorm_param --control-id tcga_vgg16_joint --summary-out results/campaign2_controlled/tcga_vgg16_gradnorm_param/summary.json
       fi
       if [ -f "results/campaign2_controlled/tcga_vgg16_gradnorm_param/fold_4/fold_metrics.json" ]; then
         echo "[skip] tcga_vgg16_gradnorm_param fold_4 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method gradnorm_param --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_vgg16_gradnorm_param --control-id tcga_vgg16_joint --summary-out results/campaign2_controlled/tcga_vgg16_gradnorm_param/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method gradnorm_param --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_vgg16_gradnorm_param --control-id tcga_vgg16_joint --summary-out results/campaign2_controlled/tcga_vgg16_gradnorm_param/summary.json
       fi
   ) &
   PIDS+=($!)
@@ -1058,27 +1065,27 @@ block_C() {
       if [ -f "results/campaign2_controlled/tcga_vgg16_gradnorm_canon/fold_0/fold_metrics.json" ]; then
         echo "[skip] tcga_vgg16_gradnorm_canon fold_0 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method gradnorm_canon --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_vgg16_gradnorm_canon --control-id tcga_vgg16_joint --summary-out results/campaign2_controlled/tcga_vgg16_gradnorm_canon/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method gradnorm_canon --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_vgg16_gradnorm_canon --control-id tcga_vgg16_joint --summary-out results/campaign2_controlled/tcga_vgg16_gradnorm_canon/summary.json
       fi
       if [ -f "results/campaign2_controlled/tcga_vgg16_gradnorm_canon/fold_1/fold_metrics.json" ]; then
         echo "[skip] tcga_vgg16_gradnorm_canon fold_1 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method gradnorm_canon --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_vgg16_gradnorm_canon --control-id tcga_vgg16_joint --summary-out results/campaign2_controlled/tcga_vgg16_gradnorm_canon/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method gradnorm_canon --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_vgg16_gradnorm_canon --control-id tcga_vgg16_joint --summary-out results/campaign2_controlled/tcga_vgg16_gradnorm_canon/summary.json
       fi
       if [ -f "results/campaign2_controlled/tcga_vgg16_gradnorm_canon/fold_2/fold_metrics.json" ]; then
         echo "[skip] tcga_vgg16_gradnorm_canon fold_2 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method gradnorm_canon --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_vgg16_gradnorm_canon --control-id tcga_vgg16_joint --summary-out results/campaign2_controlled/tcga_vgg16_gradnorm_canon/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method gradnorm_canon --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_vgg16_gradnorm_canon --control-id tcga_vgg16_joint --summary-out results/campaign2_controlled/tcga_vgg16_gradnorm_canon/summary.json
       fi
       if [ -f "results/campaign2_controlled/tcga_vgg16_gradnorm_canon/fold_3/fold_metrics.json" ]; then
         echo "[skip] tcga_vgg16_gradnorm_canon fold_3 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method gradnorm_canon --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_vgg16_gradnorm_canon --control-id tcga_vgg16_joint --summary-out results/campaign2_controlled/tcga_vgg16_gradnorm_canon/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method gradnorm_canon --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_vgg16_gradnorm_canon --control-id tcga_vgg16_joint --summary-out results/campaign2_controlled/tcga_vgg16_gradnorm_canon/summary.json
       fi
       if [ -f "results/campaign2_controlled/tcga_vgg16_gradnorm_canon/fold_4/fold_metrics.json" ]; then
         echo "[skip] tcga_vgg16_gradnorm_canon fold_4 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method gradnorm_canon --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_vgg16_gradnorm_canon --control-id tcga_vgg16_joint --summary-out results/campaign2_controlled/tcga_vgg16_gradnorm_canon/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method gradnorm_canon --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_vgg16_gradnorm_canon --control-id tcga_vgg16_joint --summary-out results/campaign2_controlled/tcga_vgg16_gradnorm_canon/summary.json
       fi
   ) &
   PIDS+=($!)
@@ -1088,27 +1095,27 @@ block_C() {
       if [ -f "results/campaign2_controlled/tcga_vgg16_pcgrad/fold_0/fold_metrics.json" ]; then
         echo "[skip] tcga_vgg16_pcgrad fold_0 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method pcgrad --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_vgg16_pcgrad --control-id tcga_vgg16_joint --summary-out results/campaign2_controlled/tcga_vgg16_pcgrad/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method pcgrad --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_vgg16_pcgrad --control-id tcga_vgg16_joint --summary-out results/campaign2_controlled/tcga_vgg16_pcgrad/summary.json
       fi
       if [ -f "results/campaign2_controlled/tcga_vgg16_pcgrad/fold_1/fold_metrics.json" ]; then
         echo "[skip] tcga_vgg16_pcgrad fold_1 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method pcgrad --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_vgg16_pcgrad --control-id tcga_vgg16_joint --summary-out results/campaign2_controlled/tcga_vgg16_pcgrad/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method pcgrad --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_vgg16_pcgrad --control-id tcga_vgg16_joint --summary-out results/campaign2_controlled/tcga_vgg16_pcgrad/summary.json
       fi
       if [ -f "results/campaign2_controlled/tcga_vgg16_pcgrad/fold_2/fold_metrics.json" ]; then
         echo "[skip] tcga_vgg16_pcgrad fold_2 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method pcgrad --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_vgg16_pcgrad --control-id tcga_vgg16_joint --summary-out results/campaign2_controlled/tcga_vgg16_pcgrad/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method pcgrad --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_vgg16_pcgrad --control-id tcga_vgg16_joint --summary-out results/campaign2_controlled/tcga_vgg16_pcgrad/summary.json
       fi
       if [ -f "results/campaign2_controlled/tcga_vgg16_pcgrad/fold_3/fold_metrics.json" ]; then
         echo "[skip] tcga_vgg16_pcgrad fold_3 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method pcgrad --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_vgg16_pcgrad --control-id tcga_vgg16_joint --summary-out results/campaign2_controlled/tcga_vgg16_pcgrad/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method pcgrad --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_vgg16_pcgrad --control-id tcga_vgg16_joint --summary-out results/campaign2_controlled/tcga_vgg16_pcgrad/summary.json
       fi
       if [ -f "results/campaign2_controlled/tcga_vgg16_pcgrad/fold_4/fold_metrics.json" ]; then
         echo "[skip] tcga_vgg16_pcgrad fold_4 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method pcgrad --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_vgg16_pcgrad --control-id tcga_vgg16_joint --summary-out results/campaign2_controlled/tcga_vgg16_pcgrad/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method pcgrad --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_vgg16_pcgrad --control-id tcga_vgg16_joint --summary-out results/campaign2_controlled/tcga_vgg16_pcgrad/summary.json
       fi
   ) &
   PIDS+=($!)
@@ -1125,27 +1132,27 @@ block_D() {
       if [ -f "results/campaign2_controlled/panda_mobilenet_v2_256px/fold_0/fold_metrics.json" ]; then
         echo "[skip] panda_mobilenet_v2_256px fold_0 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets panda --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --img-size 256 --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_mobilenet_v2_256px --control-id panda_mobilenet_v2_joint --summary-out results/campaign2_controlled/panda_mobilenet_v2_256px/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets panda --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --img-size 256 --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_mobilenet_v2_256px --control-id panda_mobilenet_v2_joint --summary-out results/campaign2_controlled/panda_mobilenet_v2_256px/summary.json
       fi
       if [ -f "results/campaign2_controlled/panda_mobilenet_v2_256px/fold_1/fold_metrics.json" ]; then
         echo "[skip] panda_mobilenet_v2_256px fold_1 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets panda --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --img-size 256 --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_mobilenet_v2_256px --control-id panda_mobilenet_v2_joint --summary-out results/campaign2_controlled/panda_mobilenet_v2_256px/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets panda --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --img-size 256 --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_mobilenet_v2_256px --control-id panda_mobilenet_v2_joint --summary-out results/campaign2_controlled/panda_mobilenet_v2_256px/summary.json
       fi
       if [ -f "results/campaign2_controlled/panda_mobilenet_v2_256px/fold_2/fold_metrics.json" ]; then
         echo "[skip] panda_mobilenet_v2_256px fold_2 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets panda --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --img-size 256 --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_mobilenet_v2_256px --control-id panda_mobilenet_v2_joint --summary-out results/campaign2_controlled/panda_mobilenet_v2_256px/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets panda --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --img-size 256 --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_mobilenet_v2_256px --control-id panda_mobilenet_v2_joint --summary-out results/campaign2_controlled/panda_mobilenet_v2_256px/summary.json
       fi
       if [ -f "results/campaign2_controlled/panda_mobilenet_v2_256px/fold_3/fold_metrics.json" ]; then
         echo "[skip] panda_mobilenet_v2_256px fold_3 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets panda --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --img-size 256 --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_mobilenet_v2_256px --control-id panda_mobilenet_v2_joint --summary-out results/campaign2_controlled/panda_mobilenet_v2_256px/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets panda --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --img-size 256 --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_mobilenet_v2_256px --control-id panda_mobilenet_v2_joint --summary-out results/campaign2_controlled/panda_mobilenet_v2_256px/summary.json
       fi
       if [ -f "results/campaign2_controlled/panda_mobilenet_v2_256px/fold_4/fold_metrics.json" ]; then
         echo "[skip] panda_mobilenet_v2_256px fold_4 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets panda --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --img-size 256 --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_mobilenet_v2_256px --control-id panda_mobilenet_v2_joint --summary-out results/campaign2_controlled/panda_mobilenet_v2_256px/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets panda --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --img-size 256 --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_mobilenet_v2_256px --control-id panda_mobilenet_v2_joint --summary-out results/campaign2_controlled/panda_mobilenet_v2_256px/summary.json
       fi
   ) &
   PIDS+=($!)
@@ -1155,27 +1162,27 @@ block_D() {
       if [ -f "results/campaign2_controlled/panda_mobilenet_v2_512px/fold_0/fold_metrics.json" ]; then
         echo "[skip] panda_mobilenet_v2_512px fold_0 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets panda --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 16 --grad-accum 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --img-size 512 --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_mobilenet_v2_512px --control-id panda_mobilenet_v2_256px --summary-out results/campaign2_controlled/panda_mobilenet_v2_512px/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets panda --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 16 --grad-accum 2 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --img-size 512 --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_mobilenet_v2_512px --control-id panda_mobilenet_v2_256px --summary-out results/campaign2_controlled/panda_mobilenet_v2_512px/summary.json
       fi
       if [ -f "results/campaign2_controlled/panda_mobilenet_v2_512px/fold_1/fold_metrics.json" ]; then
         echo "[skip] panda_mobilenet_v2_512px fold_1 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets panda --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 16 --grad-accum 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --img-size 512 --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_mobilenet_v2_512px --control-id panda_mobilenet_v2_256px --summary-out results/campaign2_controlled/panda_mobilenet_v2_512px/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets panda --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 16 --grad-accum 2 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --img-size 512 --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_mobilenet_v2_512px --control-id panda_mobilenet_v2_256px --summary-out results/campaign2_controlled/panda_mobilenet_v2_512px/summary.json
       fi
       if [ -f "results/campaign2_controlled/panda_mobilenet_v2_512px/fold_2/fold_metrics.json" ]; then
         echo "[skip] panda_mobilenet_v2_512px fold_2 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets panda --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 16 --grad-accum 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --img-size 512 --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_mobilenet_v2_512px --control-id panda_mobilenet_v2_256px --summary-out results/campaign2_controlled/panda_mobilenet_v2_512px/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets panda --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 16 --grad-accum 2 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --img-size 512 --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_mobilenet_v2_512px --control-id panda_mobilenet_v2_256px --summary-out results/campaign2_controlled/panda_mobilenet_v2_512px/summary.json
       fi
       if [ -f "results/campaign2_controlled/panda_mobilenet_v2_512px/fold_3/fold_metrics.json" ]; then
         echo "[skip] panda_mobilenet_v2_512px fold_3 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets panda --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 16 --grad-accum 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --img-size 512 --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_mobilenet_v2_512px --control-id panda_mobilenet_v2_256px --summary-out results/campaign2_controlled/panda_mobilenet_v2_512px/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets panda --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 16 --grad-accum 2 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --img-size 512 --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_mobilenet_v2_512px --control-id panda_mobilenet_v2_256px --summary-out results/campaign2_controlled/panda_mobilenet_v2_512px/summary.json
       fi
       if [ -f "results/campaign2_controlled/panda_mobilenet_v2_512px/fold_4/fold_metrics.json" ]; then
         echo "[skip] panda_mobilenet_v2_512px fold_4 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets panda --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 16 --grad-accum 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --img-size 512 --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_mobilenet_v2_512px --control-id panda_mobilenet_v2_256px --summary-out results/campaign2_controlled/panda_mobilenet_v2_512px/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets panda --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 16 --grad-accum 2 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --img-size 512 --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_mobilenet_v2_512px --control-id panda_mobilenet_v2_256px --summary-out results/campaign2_controlled/panda_mobilenet_v2_512px/summary.json
       fi
   ) &
   PIDS+=($!)
@@ -1185,27 +1192,27 @@ block_D() {
       if [ -f "results/campaign2_controlled/panda_vgg16_256px/fold_0/fold_metrics.json" ]; then
         echo "[skip] panda_vgg16_256px fold_0 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --img-size 256 --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_256px --control-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_256px/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --img-size 256 --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_256px --control-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_256px/summary.json
       fi
       if [ -f "results/campaign2_controlled/panda_vgg16_256px/fold_1/fold_metrics.json" ]; then
         echo "[skip] panda_vgg16_256px fold_1 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --img-size 256 --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_256px --control-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_256px/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --img-size 256 --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_256px --control-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_256px/summary.json
       fi
       if [ -f "results/campaign2_controlled/panda_vgg16_256px/fold_2/fold_metrics.json" ]; then
         echo "[skip] panda_vgg16_256px fold_2 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --img-size 256 --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_256px --control-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_256px/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --img-size 256 --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_256px --control-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_256px/summary.json
       fi
       if [ -f "results/campaign2_controlled/panda_vgg16_256px/fold_3/fold_metrics.json" ]; then
         echo "[skip] panda_vgg16_256px fold_3 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --img-size 256 --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_256px --control-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_256px/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --img-size 256 --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_256px --control-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_256px/summary.json
       fi
       if [ -f "results/campaign2_controlled/panda_vgg16_256px/fold_4/fold_metrics.json" ]; then
         echo "[skip] panda_vgg16_256px fold_4 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --img-size 256 --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_256px --control-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_256px/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --img-size 256 --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_256px --control-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_256px/summary.json
       fi
   ) &
   PIDS+=($!)
@@ -1215,27 +1222,27 @@ block_D() {
       if [ -f "results/campaign2_controlled/panda_vgg16_512px/fold_0/fold_metrics.json" ]; then
         echo "[skip] panda_vgg16_512px fold_0 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 16 --grad-accum 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --img-size 512 --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_512px --control-id panda_vgg16_256px --summary-out results/campaign2_controlled/panda_vgg16_512px/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 0 --epochs 40 --patience 8 --batch-size 16 --grad-accum 2 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --img-size 512 --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_512px --control-id panda_vgg16_256px --summary-out results/campaign2_controlled/panda_vgg16_512px/summary.json
       fi
       if [ -f "results/campaign2_controlled/panda_vgg16_512px/fold_1/fold_metrics.json" ]; then
         echo "[skip] panda_vgg16_512px fold_1 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 16 --grad-accum 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --img-size 512 --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_512px --control-id panda_vgg16_256px --summary-out results/campaign2_controlled/panda_vgg16_512px/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 1 --epochs 40 --patience 8 --batch-size 16 --grad-accum 2 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --img-size 512 --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_512px --control-id panda_vgg16_256px --summary-out results/campaign2_controlled/panda_vgg16_512px/summary.json
       fi
       if [ -f "results/campaign2_controlled/panda_vgg16_512px/fold_2/fold_metrics.json" ]; then
         echo "[skip] panda_vgg16_512px fold_2 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 16 --grad-accum 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --img-size 512 --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_512px --control-id panda_vgg16_256px --summary-out results/campaign2_controlled/panda_vgg16_512px/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 2 --epochs 40 --patience 8 --batch-size 16 --grad-accum 2 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --img-size 512 --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_512px --control-id panda_vgg16_256px --summary-out results/campaign2_controlled/panda_vgg16_512px/summary.json
       fi
       if [ -f "results/campaign2_controlled/panda_vgg16_512px/fold_3/fold_metrics.json" ]; then
         echo "[skip] panda_vgg16_512px fold_3 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 16 --grad-accum 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --img-size 512 --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_512px --control-id panda_vgg16_256px --summary-out results/campaign2_controlled/panda_vgg16_512px/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 3 --epochs 40 --patience 8 --batch-size 16 --grad-accum 2 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --img-size 512 --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_512px --control-id panda_vgg16_256px --summary-out results/campaign2_controlled/panda_vgg16_512px/summary.json
       fi
       if [ -f "results/campaign2_controlled/panda_vgg16_512px/fold_4/fold_metrics.json" ]; then
         echo "[skip] panda_vgg16_512px fold_4 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 16 --grad-accum 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --img-size 512 --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_512px --control-id panda_vgg16_256px --summary-out results/campaign2_controlled/panda_vgg16_512px/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 16 --grad-accum 2 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --img-size 512 --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_512px --control-id panda_vgg16_256px --summary-out results/campaign2_controlled/panda_vgg16_512px/summary.json
       fi
   ) &
   PIDS+=($!)
@@ -1252,7 +1259,7 @@ smoke() {
       if [ -f "results/campaign2_smoke_test/tcga_vgg16_joint/fold_0/fold_metrics.json" ]; then
         echo "[skip-smoke] tcga_vgg16_joint fold_0 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 0 --epochs 2 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --smoke-test --campaign-dir results/campaign2_smoke_test --run-id tcga_vgg16_joint --summary-out results/campaign2_smoke_test/tcga_vgg16_joint/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 0 --epochs 2 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --smoke-test --campaign-dir results/campaign2_smoke_test --run-id tcga_vgg16_joint --summary-out results/campaign2_smoke_test/tcga_vgg16_joint/summary.json
       fi
   ) &
   PIDS+=($!)
@@ -1262,7 +1269,7 @@ smoke() {
       if [ -f "results/campaign2_smoke_test/siim_vgg16_focal_tversky/fold_0/fold_metrics.json" ]; then
         echo "[skip-smoke] siim_vgg16_focal_tversky fold_0 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets siim --encoders vgg16 --matrix cartesian --k-folds 5 --fold 0 --epochs 2 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss focal_tversky --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --smoke-test --campaign-dir results/campaign2_smoke_test --run-id siim_vgg16_focal_tversky --control-id siim_vgg16_joint --summary-out results/campaign2_smoke_test/siim_vgg16_focal_tversky/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets siim --encoders vgg16 --matrix cartesian --k-folds 5 --fold 0 --epochs 2 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss focal_tversky --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --smoke-test --campaign-dir results/campaign2_smoke_test --run-id siim_vgg16_focal_tversky --control-id siim_vgg16_joint --summary-out results/campaign2_smoke_test/siim_vgg16_focal_tversky/summary.json
       fi
   ) &
   PIDS+=($!)
@@ -1272,7 +1279,7 @@ smoke() {
       if [ -f "results/campaign2_smoke_test/panda_vgg16_pcgrad/fold_0/fold_metrics.json" ]; then
         echo "[skip-smoke] panda_vgg16_pcgrad fold_0 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 0 --epochs 2 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method pcgrad --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --smoke-test --campaign-dir results/campaign2_smoke_test --run-id panda_vgg16_pcgrad --control-id panda_vgg16_joint --summary-out results/campaign2_smoke_test/panda_vgg16_pcgrad/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 0 --epochs 2 --patience 8 --batch-size 32 --grad-accum 1 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method pcgrad --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --smoke-test --campaign-dir results/campaign2_smoke_test --run-id panda_vgg16_pcgrad --control-id panda_vgg16_joint --summary-out results/campaign2_smoke_test/panda_vgg16_pcgrad/summary.json
       fi
   ) &
   PIDS+=($!)
@@ -1282,7 +1289,7 @@ smoke() {
       if [ -f "results/campaign2_smoke_test/panda_vgg16_512px/fold_0/fold_metrics.json" ]; then
         echo "[skip-smoke] panda_vgg16_512px fold_0 already done"
       else
-        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 0 --epochs 2 --patience 8 --batch-size 16 --grad-accum 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --img-size 512 --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --smoke-test --campaign-dir results/campaign2_smoke_test --run-id panda_vgg16_512px --control-id panda_vgg16_256px --summary-out results/campaign2_smoke_test/panda_vgg16_512px/summary.json
+        venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 0 --epochs 2 --patience 8 --batch-size 16 --grad-accum 2 --num-workers 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --img-size 512 --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --smoke-test --campaign-dir results/campaign2_smoke_test --run-id panda_vgg16_512px --control-id panda_vgg16_256px --summary-out results/campaign2_smoke_test/panda_vgg16_512px/summary.json
       fi
   ) &
   PIDS+=($!)
@@ -1300,3 +1307,8 @@ case "${1:-all}" in
   all)   block_A || exit 1; block_B || exit 1; block_C || exit 1; block_D || exit 1 ;;
   *) echo "usage: $0 {smoke|A|B|C|D|all}" >&2; exit 2 ;;
 esac
+
+if [ -d "results/campaign2_smoke_test" ]; then
+  echo "[cleanup] removing partial results/campaign2_smoke_test/"
+  rm -rf results/campaign2_smoke_test
+fi
