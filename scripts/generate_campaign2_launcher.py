@@ -311,35 +311,50 @@ def generate(check: bool = False) -> int:
     ):
         L.append(f"{block_fn}() {{")
         L.append(f"  # block {block_fn[-1]}")
+        L.append("  local FAIL=0 PIDS=()")
         for c in configs:
             lim = 1 if (limit is None and c["img_size"] == 512) else (limit or 2)
             L.append(f"  echo \"== {c['run_id']} (max_jobs={lim})\"")
             L.append("  (")
             L += [f"    {l}" for l in job_lines(c)]
             L.append("  ) &")
-            L.append(f"  if [ $(jobs -rp | wc -l) -ge {lim} ]; then wait -n; fi")
-        L.append("  wait")
+            L.append("  PIDS+=($!)")
+            L.append(
+                f"  if [ $(jobs -rp | wc -l) -ge {lim} ]; then wait -n || FAIL=1; fi"
+            )
+        L.append('  for pid in "${PIDS[@]}"; do wait "$pid" || FAIL=1; done')
+        L.append(
+            f'  if [ "$FAIL" -eq 1 ]; then'
+            f' echo "block {block_fn[-1]}: one or more background jobs FAILED" >&2;'
+            f' return 1; fi'
+        )
         L.append("}")
         L.append("")
     L.append("smoke() {")
     L.append("  # 4 representative runs: --epochs 2 --fold 0 --smoke-test")
+    L.append("  local FAIL=0 PIDS=()")
     smoke_cfgs = [c for c in cfgs if c["run_id"] in SMOKE_RUN_IDS]
     for c in smoke_cfgs:
         L.append(f"  echo \"== SMOKE: {c['run_id']}\"")
         L.append("  (")
         L += [f"    {l}" for l in smoke_job(c)]
         L.append("  ) &")
-        L.append("  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n; fi")
-    L.append("  wait")
+        L.append("  PIDS+=($!)")
+        L.append('  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n || FAIL=1; fi')
+    L.append('  for pid in "${PIDS[@]}"; do wait "$pid" || FAIL=1; done')
+    L.append(
+        '  if [ "$FAIL" -eq 1 ]; then'
+        ' echo "smoke: one or more background jobs FAILED" >&2; return 1; fi'
+    )
     L.append("}")
     L.append("")
     L.append("case \"${1:-all}\" in")
-    L.append("  smoke) smoke ;;")
-    L.append("  A|a)   block_A ;;")
-    L.append("  B|b)   block_B ;;")
-    L.append("  C|c)   block_C ;;")
-    L.append("  D|d)   block_D ;;")
-    L.append("  all)   block_A; block_B; block_C; block_D ;;")
+    L.append("  smoke) smoke || exit 1 ;;")
+    L.append("  A|a)   block_A || exit 1 ;;")
+    L.append("  B|b)   block_B || exit 1 ;;")
+    L.append("  C|c)   block_C || exit 1 ;;")
+    L.append("  D|d)   block_D || exit 1 ;;")
+    L.append("  all)   block_A || exit 1; block_B || exit 1; block_C || exit 1; block_D || exit 1 ;;")
     L.append("  *) echo \"usage: $0 {smoke|A|B|C|D|all}\" >&2; exit 2 ;;")
     L.append("esac")
     L.append("")

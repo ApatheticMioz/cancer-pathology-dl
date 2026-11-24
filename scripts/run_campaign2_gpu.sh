@@ -78,6 +78,7 @@ PYTHON="${PYTHON:-venv/bin/python}"
 
 block_A() {
   # block A
+  local FAIL=0 PIDS=()
   echo "== tcga_mobilenet_v2_joint (max_jobs=2)"
   (
       if [ -f "results/campaign2_controlled/tcga_mobilenet_v2_joint/fold_0/fold_metrics.json" ]; then
@@ -106,7 +107,8 @@ block_A() {
         venv/bin/python main.py --phase v2.1 --datasets tcga --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id tcga_mobilenet_v2_joint --summary-out results/campaign2_controlled/tcga_mobilenet_v2_joint/summary.json
       fi
   ) &
-  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n; fi
+  PIDS+=($!)
+  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n || FAIL=1; fi
   echo "== tcga_mobilenet_v2_cls_only (max_jobs=2)"
   (
       if [ -f "results/campaign2_controlled/tcga_mobilenet_v2_cls_only/fold_0/fold_metrics.json" ]; then
@@ -135,7 +137,8 @@ block_A() {
         venv/bin/python main.py --phase v2.1 --datasets tcga --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_mobilenet_v2_cls_only --control-id tcga_mobilenet_v2_joint --summary-out results/campaign2_controlled/tcga_mobilenet_v2_cls_only/summary.json
       fi
   ) &
-  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n; fi
+  PIDS+=($!)
+  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n || FAIL=1; fi
   echo "== tcga_mobilenet_v2_seg_only (max_jobs=2)"
   (
       if [ -f "results/campaign2_controlled/tcga_mobilenet_v2_seg_only/fold_0/fold_metrics.json" ]; then
@@ -164,7 +167,8 @@ block_A() {
         venv/bin/python main.py --phase v2.1 --datasets tcga --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_mobilenet_v2_seg_only --control-id tcga_mobilenet_v2_joint --summary-out results/campaign2_controlled/tcga_mobilenet_v2_seg_only/summary.json
       fi
   ) &
-  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n; fi
+  PIDS+=($!)
+  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n || FAIL=1; fi
   echo "== tcga_vgg16_joint (max_jobs=2)"
   (
       if [ -f "results/campaign2_controlled/tcga_vgg16_joint/fold_0/fold_metrics.json" ]; then
@@ -193,7 +197,8 @@ block_A() {
         venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id tcga_vgg16_joint --summary-out results/campaign2_controlled/tcga_vgg16_joint/summary.json
       fi
   ) &
-  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n; fi
+  PIDS+=($!)
+  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n || FAIL=1; fi
   echo "== tcga_vgg16_cls_only (max_jobs=2)"
   (
       if [ -f "results/campaign2_controlled/tcga_vgg16_cls_only/fold_0/fold_metrics.json" ]; then
@@ -222,7 +227,8 @@ block_A() {
         venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_vgg16_cls_only --control-id tcga_vgg16_joint --summary-out results/campaign2_controlled/tcga_vgg16_cls_only/summary.json
       fi
   ) &
-  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n; fi
+  PIDS+=($!)
+  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n || FAIL=1; fi
   echo "== tcga_vgg16_seg_only (max_jobs=2)"
   (
       if [ -f "results/campaign2_controlled/tcga_vgg16_seg_only/fold_0/fold_metrics.json" ]; then
@@ -251,7 +257,8 @@ block_A() {
         venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_vgg16_seg_only --control-id tcga_vgg16_joint --summary-out results/campaign2_controlled/tcga_vgg16_seg_only/summary.json
       fi
   ) &
-  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n; fi
+  PIDS+=($!)
+  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n || FAIL=1; fi
   echo "== siim_mobilenet_v2_joint (max_jobs=2)"
   (
       if [ -f "results/campaign2_controlled/siim_mobilenet_v2_joint/fold_0/fold_metrics.json" ]; then
@@ -280,7 +287,8 @@ block_A() {
         venv/bin/python main.py --phase v2.1 --datasets siim --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id siim_mobilenet_v2_joint --summary-out results/campaign2_controlled/siim_mobilenet_v2_joint/summary.json
       fi
   ) &
-  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n; fi
+  PIDS+=($!)
+  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n || FAIL=1; fi
   echo "== siim_mobilenet_v2_cls_only (max_jobs=2)"
   (
       if [ -f "results/campaign2_controlled/siim_mobilenet_v2_cls_only/fold_0/fold_metrics.json" ]; then
@@ -309,7 +317,8 @@ block_A() {
         venv/bin/python main.py --phase v2.1 --datasets siim --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id siim_mobilenet_v2_cls_only --control-id siim_mobilenet_v2_joint --summary-out results/campaign2_controlled/siim_mobilenet_v2_cls_only/summary.json
       fi
   ) &
-  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n; fi
+  PIDS+=($!)
+  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n || FAIL=1; fi
   echo "== siim_mobilenet_v2_seg_only (max_jobs=2)"
   (
       if [ -f "results/campaign2_controlled/siim_mobilenet_v2_seg_only/fold_0/fold_metrics.json" ]; then
@@ -338,7 +347,8 @@ block_A() {
         venv/bin/python main.py --phase v2.1 --datasets siim --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id siim_mobilenet_v2_seg_only --control-id siim_mobilenet_v2_joint --summary-out results/campaign2_controlled/siim_mobilenet_v2_seg_only/summary.json
       fi
   ) &
-  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n; fi
+  PIDS+=($!)
+  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n || FAIL=1; fi
   echo "== siim_vgg16_joint (max_jobs=2)"
   (
       if [ -f "results/campaign2_controlled/siim_vgg16_joint/fold_0/fold_metrics.json" ]; then
@@ -367,7 +377,8 @@ block_A() {
         venv/bin/python main.py --phase v2.1 --datasets siim --encoders vgg16 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id siim_vgg16_joint --summary-out results/campaign2_controlled/siim_vgg16_joint/summary.json
       fi
   ) &
-  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n; fi
+  PIDS+=($!)
+  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n || FAIL=1; fi
   echo "== siim_vgg16_cls_only (max_jobs=2)"
   (
       if [ -f "results/campaign2_controlled/siim_vgg16_cls_only/fold_0/fold_metrics.json" ]; then
@@ -396,7 +407,8 @@ block_A() {
         venv/bin/python main.py --phase v2.1 --datasets siim --encoders vgg16 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id siim_vgg16_cls_only --control-id siim_vgg16_joint --summary-out results/campaign2_controlled/siim_vgg16_cls_only/summary.json
       fi
   ) &
-  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n; fi
+  PIDS+=($!)
+  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n || FAIL=1; fi
   echo "== siim_vgg16_seg_only (max_jobs=2)"
   (
       if [ -f "results/campaign2_controlled/siim_vgg16_seg_only/fold_0/fold_metrics.json" ]; then
@@ -425,7 +437,8 @@ block_A() {
         venv/bin/python main.py --phase v2.1 --datasets siim --encoders vgg16 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id siim_vgg16_seg_only --control-id siim_vgg16_joint --summary-out results/campaign2_controlled/siim_vgg16_seg_only/summary.json
       fi
   ) &
-  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n; fi
+  PIDS+=($!)
+  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n || FAIL=1; fi
   echo "== panda_mobilenet_v2_joint (max_jobs=2)"
   (
       if [ -f "results/campaign2_controlled/panda_mobilenet_v2_joint/fold_0/fold_metrics.json" ]; then
@@ -454,7 +467,8 @@ block_A() {
         venv/bin/python main.py --phase v2.1 --datasets panda --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id panda_mobilenet_v2_joint --summary-out results/campaign2_controlled/panda_mobilenet_v2_joint/summary.json
       fi
   ) &
-  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n; fi
+  PIDS+=($!)
+  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n || FAIL=1; fi
   echo "== panda_mobilenet_v2_cls_only (max_jobs=2)"
   (
       if [ -f "results/campaign2_controlled/panda_mobilenet_v2_cls_only/fold_0/fold_metrics.json" ]; then
@@ -483,7 +497,8 @@ block_A() {
         venv/bin/python main.py --phase v2.1 --datasets panda --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_mobilenet_v2_cls_only --control-id panda_mobilenet_v2_joint --summary-out results/campaign2_controlled/panda_mobilenet_v2_cls_only/summary.json
       fi
   ) &
-  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n; fi
+  PIDS+=($!)
+  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n || FAIL=1; fi
   echo "== panda_mobilenet_v2_seg_only (max_jobs=2)"
   (
       if [ -f "results/campaign2_controlled/panda_mobilenet_v2_seg_only/fold_0/fold_metrics.json" ]; then
@@ -512,7 +527,8 @@ block_A() {
         venv/bin/python main.py --phase v2.1 --datasets panda --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_mobilenet_v2_seg_only --control-id panda_mobilenet_v2_joint --summary-out results/campaign2_controlled/panda_mobilenet_v2_seg_only/summary.json
       fi
   ) &
-  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n; fi
+  PIDS+=($!)
+  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n || FAIL=1; fi
   echo "== panda_vgg16_joint (max_jobs=2)"
   (
       if [ -f "results/campaign2_controlled/panda_vgg16_joint/fold_0/fold_metrics.json" ]; then
@@ -541,7 +557,8 @@ block_A() {
         venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_joint/summary.json
       fi
   ) &
-  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n; fi
+  PIDS+=($!)
+  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n || FAIL=1; fi
   echo "== panda_vgg16_cls_only (max_jobs=2)"
   (
       if [ -f "results/campaign2_controlled/panda_vgg16_cls_only/fold_0/fold_metrics.json" ]; then
@@ -570,7 +587,8 @@ block_A() {
         venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_cls_only --control-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_cls_only/summary.json
       fi
   ) &
-  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n; fi
+  PIDS+=($!)
+  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n || FAIL=1; fi
   echo "== panda_vgg16_seg_only (max_jobs=2)"
   (
       if [ -f "results/campaign2_controlled/panda_vgg16_seg_only/fold_0/fold_metrics.json" ]; then
@@ -599,7 +617,8 @@ block_A() {
         venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_seg_only --control-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_seg_only/summary.json
       fi
   ) &
-  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n; fi
+  PIDS+=($!)
+  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n || FAIL=1; fi
   echo "== pannuke_mobilenet_v2_joint (max_jobs=2)"
   (
       if [ -f "results/campaign2_controlled/pannuke_mobilenet_v2_joint/fold_0/fold_metrics.json" ]; then
@@ -628,7 +647,8 @@ block_A() {
         venv/bin/python main.py --phase v2.1 --datasets pannuke --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id pannuke_mobilenet_v2_joint --summary-out results/campaign2_controlled/pannuke_mobilenet_v2_joint/summary.json
       fi
   ) &
-  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n; fi
+  PIDS+=($!)
+  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n || FAIL=1; fi
   echo "== pannuke_mobilenet_v2_cls_only (max_jobs=2)"
   (
       if [ -f "results/campaign2_controlled/pannuke_mobilenet_v2_cls_only/fold_0/fold_metrics.json" ]; then
@@ -657,7 +677,8 @@ block_A() {
         venv/bin/python main.py --phase v2.1 --datasets pannuke --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id pannuke_mobilenet_v2_cls_only --control-id pannuke_mobilenet_v2_joint --summary-out results/campaign2_controlled/pannuke_mobilenet_v2_cls_only/summary.json
       fi
   ) &
-  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n; fi
+  PIDS+=($!)
+  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n || FAIL=1; fi
   echo "== pannuke_mobilenet_v2_seg_only (max_jobs=2)"
   (
       if [ -f "results/campaign2_controlled/pannuke_mobilenet_v2_seg_only/fold_0/fold_metrics.json" ]; then
@@ -686,7 +707,8 @@ block_A() {
         venv/bin/python main.py --phase v2.1 --datasets pannuke --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id pannuke_mobilenet_v2_seg_only --control-id pannuke_mobilenet_v2_joint --summary-out results/campaign2_controlled/pannuke_mobilenet_v2_seg_only/summary.json
       fi
   ) &
-  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n; fi
+  PIDS+=($!)
+  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n || FAIL=1; fi
   echo "== pannuke_vgg16_joint (max_jobs=2)"
   (
       if [ -f "results/campaign2_controlled/pannuke_vgg16_joint/fold_0/fold_metrics.json" ]; then
@@ -715,7 +737,8 @@ block_A() {
         venv/bin/python main.py --phase v2.1 --datasets pannuke --encoders vgg16 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id pannuke_vgg16_joint --summary-out results/campaign2_controlled/pannuke_vgg16_joint/summary.json
       fi
   ) &
-  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n; fi
+  PIDS+=($!)
+  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n || FAIL=1; fi
   echo "== pannuke_vgg16_cls_only (max_jobs=2)"
   (
       if [ -f "results/campaign2_controlled/pannuke_vgg16_cls_only/fold_0/fold_metrics.json" ]; then
@@ -744,7 +767,8 @@ block_A() {
         venv/bin/python main.py --phase v2.1 --datasets pannuke --encoders vgg16 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode cls_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id pannuke_vgg16_cls_only --control-id pannuke_vgg16_joint --summary-out results/campaign2_controlled/pannuke_vgg16_cls_only/summary.json
       fi
   ) &
-  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n; fi
+  PIDS+=($!)
+  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n || FAIL=1; fi
   echo "== pannuke_vgg16_seg_only (max_jobs=2)"
   (
       if [ -f "results/campaign2_controlled/pannuke_vgg16_seg_only/fold_0/fold_metrics.json" ]; then
@@ -773,12 +797,15 @@ block_A() {
         venv/bin/python main.py --phase v2.1 --datasets pannuke --encoders vgg16 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode seg_only --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id pannuke_vgg16_seg_only --control-id pannuke_vgg16_joint --summary-out results/campaign2_controlled/pannuke_vgg16_seg_only/summary.json
       fi
   ) &
-  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n; fi
-  wait
+  PIDS+=($!)
+  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n || FAIL=1; fi
+  for pid in "${PIDS[@]}"; do wait "$pid" || FAIL=1; done
+  if [ "$FAIL" -eq 1 ]; then echo "block A: one or more background jobs FAILED" >&2; return 1; fi
 }
 
 block_B() {
   # block B
+  local FAIL=0 PIDS=()
   echo "== siim_mobilenet_v2_bce_dice (max_jobs=2)"
   (
       if [ -f "results/campaign2_controlled/siim_mobilenet_v2_bce_dice/fold_0/fold_metrics.json" ]; then
@@ -807,7 +834,8 @@ block_B() {
         venv/bin/python main.py --phase v2.1 --datasets siim --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss bce_dice --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id siim_mobilenet_v2_bce_dice --control-id siim_mobilenet_v2_joint --summary-out results/campaign2_controlled/siim_mobilenet_v2_bce_dice/summary.json
       fi
   ) &
-  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n; fi
+  PIDS+=($!)
+  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n || FAIL=1; fi
   echo "== siim_mobilenet_v2_focal_tversky (max_jobs=2)"
   (
       if [ -f "results/campaign2_controlled/siim_mobilenet_v2_focal_tversky/fold_0/fold_metrics.json" ]; then
@@ -836,7 +864,8 @@ block_B() {
         venv/bin/python main.py --phase v2.1 --datasets siim --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss focal_tversky --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id siim_mobilenet_v2_focal_tversky --control-id siim_mobilenet_v2_joint --summary-out results/campaign2_controlled/siim_mobilenet_v2_focal_tversky/summary.json
       fi
   ) &
-  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n; fi
+  PIDS+=($!)
+  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n || FAIL=1; fi
   echo "== siim_vgg16_bce_dice (max_jobs=2)"
   (
       if [ -f "results/campaign2_controlled/siim_vgg16_bce_dice/fold_0/fold_metrics.json" ]; then
@@ -865,7 +894,8 @@ block_B() {
         venv/bin/python main.py --phase v2.1 --datasets siim --encoders vgg16 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss bce_dice --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id siim_vgg16_bce_dice --control-id siim_vgg16_joint --summary-out results/campaign2_controlled/siim_vgg16_bce_dice/summary.json
       fi
   ) &
-  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n; fi
+  PIDS+=($!)
+  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n || FAIL=1; fi
   echo "== siim_vgg16_focal_tversky (max_jobs=2)"
   (
       if [ -f "results/campaign2_controlled/siim_vgg16_focal_tversky/fold_0/fold_metrics.json" ]; then
@@ -894,12 +924,15 @@ block_B() {
         venv/bin/python main.py --phase v2.1 --datasets siim --encoders vgg16 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss focal_tversky --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --campaign-dir results/campaign2_controlled --run-id siim_vgg16_focal_tversky --control-id siim_vgg16_joint --summary-out results/campaign2_controlled/siim_vgg16_focal_tversky/summary.json
       fi
   ) &
-  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n; fi
-  wait
+  PIDS+=($!)
+  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n || FAIL=1; fi
+  for pid in "${PIDS[@]}"; do wait "$pid" || FAIL=1; done
+  if [ "$FAIL" -eq 1 ]; then echo "block B: one or more background jobs FAILED" >&2; return 1; fi
 }
 
 block_C() {
   # block C
+  local FAIL=0 PIDS=()
   echo "== panda_vgg16_gradnorm_param (max_jobs=2)"
   (
       if [ -f "results/campaign2_controlled/panda_vgg16_gradnorm_param/fold_0/fold_metrics.json" ]; then
@@ -928,7 +961,8 @@ block_C() {
         venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method gradnorm_param --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_gradnorm_param --control-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_gradnorm_param/summary.json
       fi
   ) &
-  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n; fi
+  PIDS+=($!)
+  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n || FAIL=1; fi
   echo "== panda_vgg16_gradnorm_canon (max_jobs=2)"
   (
       if [ -f "results/campaign2_controlled/panda_vgg16_gradnorm_canon/fold_0/fold_metrics.json" ]; then
@@ -957,7 +991,8 @@ block_C() {
         venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method gradnorm_canon --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_gradnorm_canon --control-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_gradnorm_canon/summary.json
       fi
   ) &
-  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n; fi
+  PIDS+=($!)
+  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n || FAIL=1; fi
   echo "== panda_vgg16_pcgrad (max_jobs=2)"
   (
       if [ -f "results/campaign2_controlled/panda_vgg16_pcgrad/fold_0/fold_metrics.json" ]; then
@@ -986,7 +1021,8 @@ block_C() {
         venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method pcgrad --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_pcgrad --control-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_pcgrad/summary.json
       fi
   ) &
-  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n; fi
+  PIDS+=($!)
+  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n || FAIL=1; fi
   echo "== tcga_vgg16_gradnorm_param (max_jobs=2)"
   (
       if [ -f "results/campaign2_controlled/tcga_vgg16_gradnorm_param/fold_0/fold_metrics.json" ]; then
@@ -1015,7 +1051,8 @@ block_C() {
         venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method gradnorm_param --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_vgg16_gradnorm_param --control-id tcga_vgg16_joint --summary-out results/campaign2_controlled/tcga_vgg16_gradnorm_param/summary.json
       fi
   ) &
-  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n; fi
+  PIDS+=($!)
+  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n || FAIL=1; fi
   echo "== tcga_vgg16_gradnorm_canon (max_jobs=2)"
   (
       if [ -f "results/campaign2_controlled/tcga_vgg16_gradnorm_canon/fold_0/fold_metrics.json" ]; then
@@ -1044,7 +1081,8 @@ block_C() {
         venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method gradnorm_canon --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_vgg16_gradnorm_canon --control-id tcga_vgg16_joint --summary-out results/campaign2_controlled/tcga_vgg16_gradnorm_canon/summary.json
       fi
   ) &
-  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n; fi
+  PIDS+=($!)
+  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n || FAIL=1; fi
   echo "== tcga_vgg16_pcgrad (max_jobs=2)"
   (
       if [ -f "results/campaign2_controlled/tcga_vgg16_pcgrad/fold_0/fold_metrics.json" ]; then
@@ -1073,12 +1111,15 @@ block_C() {
         venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method pcgrad --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id tcga_vgg16_pcgrad --control-id tcga_vgg16_joint --summary-out results/campaign2_controlled/tcga_vgg16_pcgrad/summary.json
       fi
   ) &
-  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n; fi
-  wait
+  PIDS+=($!)
+  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n || FAIL=1; fi
+  for pid in "${PIDS[@]}"; do wait "$pid" || FAIL=1; done
+  if [ "$FAIL" -eq 1 ]; then echo "block C: one or more background jobs FAILED" >&2; return 1; fi
 }
 
 block_D() {
   # block D
+  local FAIL=0 PIDS=()
   echo "== panda_mobilenet_v2_256px (max_jobs=2)"
   (
       if [ -f "results/campaign2_controlled/panda_mobilenet_v2_256px/fold_0/fold_metrics.json" ]; then
@@ -1107,7 +1148,8 @@ block_D() {
         venv/bin/python main.py --phase v2.1 --datasets panda --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --img-size 256 --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_mobilenet_v2_256px --control-id panda_mobilenet_v2_joint --summary-out results/campaign2_controlled/panda_mobilenet_v2_256px/summary.json
       fi
   ) &
-  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n; fi
+  PIDS+=($!)
+  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n || FAIL=1; fi
   echo "== panda_mobilenet_v2_512px (max_jobs=1)"
   (
       if [ -f "results/campaign2_controlled/panda_mobilenet_v2_512px/fold_0/fold_metrics.json" ]; then
@@ -1136,7 +1178,8 @@ block_D() {
         venv/bin/python main.py --phase v2.1 --datasets panda --encoders mobilenet_v2 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 16 --grad-accum 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --img-size 512 --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_mobilenet_v2_512px --control-id panda_mobilenet_v2_256px --summary-out results/campaign2_controlled/panda_mobilenet_v2_512px/summary.json
       fi
   ) &
-  if [ $(jobs -rp | wc -l) -ge 1 ]; then wait -n; fi
+  PIDS+=($!)
+  if [ $(jobs -rp | wc -l) -ge 1 ]; then wait -n || FAIL=1; fi
   echo "== panda_vgg16_256px (max_jobs=2)"
   (
       if [ -f "results/campaign2_controlled/panda_vgg16_256px/fold_0/fold_metrics.json" ]; then
@@ -1165,7 +1208,8 @@ block_D() {
         venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --img-size 256 --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_256px --control-id panda_vgg16_joint --summary-out results/campaign2_controlled/panda_vgg16_256px/summary.json
       fi
   ) &
-  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n; fi
+  PIDS+=($!)
+  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n || FAIL=1; fi
   echo "== panda_vgg16_512px (max_jobs=1)"
   (
       if [ -f "results/campaign2_controlled/panda_vgg16_512px/fold_0/fold_metrics.json" ]; then
@@ -1194,12 +1238,15 @@ block_D() {
         venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 4 --epochs 40 --patience 8 --batch-size 16 --grad-accum 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --img-size 512 --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --campaign-dir results/campaign2_controlled --run-id panda_vgg16_512px --control-id panda_vgg16_256px --summary-out results/campaign2_controlled/panda_vgg16_512px/summary.json
       fi
   ) &
-  if [ $(jobs -rp | wc -l) -ge 1 ]; then wait -n; fi
-  wait
+  PIDS+=($!)
+  if [ $(jobs -rp | wc -l) -ge 1 ]; then wait -n || FAIL=1; fi
+  for pid in "${PIDS[@]}"; do wait "$pid" || FAIL=1; done
+  if [ "$FAIL" -eq 1 ]; then echo "block D: one or more background jobs FAILED" >&2; return 1; fi
 }
 
 smoke() {
   # 4 representative runs: --epochs 2 --fold 0 --smoke-test
+  local FAIL=0 PIDS=()
   echo "== SMOKE: tcga_vgg16_joint"
   (
       if [ -f "results/campaign2_smoke_test/tcga_vgg16_joint/fold_0/fold_metrics.json" ]; then
@@ -1208,7 +1255,8 @@ smoke() {
         venv/bin/python main.py --phase v2.1 --datasets tcga --encoders vgg16 --matrix cartesian --k-folds 5 --fold 0 --epochs 2 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --smoke-test --campaign-dir results/campaign2_smoke_test --run-id tcga_vgg16_joint --summary-out results/campaign2_smoke_test/tcga_vgg16_joint/summary.json
       fi
   ) &
-  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n; fi
+  PIDS+=($!)
+  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n || FAIL=1; fi
   echo "== SMOKE: siim_vgg16_focal_tversky"
   (
       if [ -f "results/campaign2_smoke_test/siim_vgg16_focal_tversky/fold_0/fold_metrics.json" ]; then
@@ -1217,7 +1265,8 @@ smoke() {
         venv/bin/python main.py --phase v2.1 --datasets siim --encoders vgg16 --matrix cartesian --k-folds 5 --fold 0 --epochs 2 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss focal_tversky --grad-method static --eval-protocol inner_val_outer_test --deterministic --no-resume --save-best-pt --smoke-test --campaign-dir results/campaign2_smoke_test --run-id siim_vgg16_focal_tversky --control-id siim_vgg16_joint --summary-out results/campaign2_smoke_test/siim_vgg16_focal_tversky/summary.json
       fi
   ) &
-  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n; fi
+  PIDS+=($!)
+  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n || FAIL=1; fi
   echo "== SMOKE: panda_vgg16_pcgrad"
   (
       if [ -f "results/campaign2_smoke_test/panda_vgg16_pcgrad/fold_0/fold_metrics.json" ]; then
@@ -1226,7 +1275,8 @@ smoke() {
         venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 0 --epochs 2 --patience 8 --batch-size 32 --grad-accum 1 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method pcgrad --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --smoke-test --campaign-dir results/campaign2_smoke_test --run-id panda_vgg16_pcgrad --control-id panda_vgg16_joint --summary-out results/campaign2_smoke_test/panda_vgg16_pcgrad/summary.json
       fi
   ) &
-  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n; fi
+  PIDS+=($!)
+  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n || FAIL=1; fi
   echo "== SMOKE: panda_vgg16_512px"
   (
       if [ -f "results/campaign2_smoke_test/panda_vgg16_512px/fold_0/fold_metrics.json" ]; then
@@ -1235,16 +1285,18 @@ smoke() {
         venv/bin/python main.py --phase v2.1 --datasets panda --encoders vgg16 --matrix cartesian --k-folds 5 --fold 0 --epochs 2 --patience 8 --batch-size 16 --grad-accum 2 --lr 0.0001 --seed 42 --task-mode joint --seg-loss default --grad-method static --img-size 512 --no-macenko --eval-protocol inner_val_outer_test --deterministic --no-resume --smoke-test --campaign-dir results/campaign2_smoke_test --run-id panda_vgg16_512px --control-id panda_vgg16_256px --summary-out results/campaign2_smoke_test/panda_vgg16_512px/summary.json
       fi
   ) &
-  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n; fi
-  wait
+  PIDS+=($!)
+  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n || FAIL=1; fi
+  for pid in "${PIDS[@]}"; do wait "$pid" || FAIL=1; done
+  if [ "$FAIL" -eq 1 ]; then echo "smoke: one or more background jobs FAILED" >&2; return 1; fi
 }
 
 case "${1:-all}" in
-  smoke) smoke ;;
-  A|a)   block_A ;;
-  B|b)   block_B ;;
-  C|c)   block_C ;;
-  D|d)   block_D ;;
-  all)   block_A; block_B; block_C; block_D ;;
+  smoke) smoke || exit 1 ;;
+  A|a)   block_A || exit 1 ;;
+  B|b)   block_B || exit 1 ;;
+  C|c)   block_C || exit 1 ;;
+  D|d)   block_D || exit 1 ;;
+  all)   block_A || exit 1; block_B || exit 1; block_C || exit 1; block_D || exit 1 ;;
   *) echo "usage: $0 {smoke|A|B|C|D|all}" >&2; exit 2 ;;
 esac

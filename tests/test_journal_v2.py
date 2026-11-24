@@ -597,6 +597,61 @@ def test_inner_val_split_three_way_no_overlap_with_outer_test():
     assert tr_g.isdisjoint(va_g) and tr_g.isdisjoint(te_g) and va_g.isdisjoint(te_g)
 
 
+def test_inner_val_split_nonzero_based_global_indices():
+    """Regression: inner train/val are GLOBAL indices, so group lookups in
+    make_inner_val_split must use the full ``groups`` array, never the
+    length-n_train sub-array (IndexError when any global index >= n_train).
+
+    Simulates SIIM-scale outer folds: 10,516 samples, outer_train_idx =
+    np.arange(2000, 10516) (n_train=8516, max global index 10515 >= 8516),
+    plus non-contiguous grouped outer indices.
+    """
+    n_total = 10516
+    # Grouped (patient-like, one group per 4 samples) + labels.
+    groups = np.array([f"P{i // 4}" for i in range(n_total)])
+    labels = np.array([i % 2 for i in range(n_total)])
+
+    # (a) Non-zero-based contiguous outer fold: outer_train spans global
+    # 2000..10515; indexing a length-8516 sub-array with index 10515 must
+    # work (previously raised: "index 9315 is out of bounds for axis 0
+    # with size 8412").
+    outer_tr = np.arange(2000, 10516)
+    outer_te = np.arange(0, 2000)
+    inner_tr, inner_va = make_inner_val_split(
+        train_idx=outer_tr, labels=labels, groups=groups,
+        seed=42, fold_idx=0, grouping="patient", val_frac=0.1,
+    )
+    tr_ids, va_ids, te_ids = set(inner_tr.tolist()), set(inner_va.tolist()), set(outer_te.tolist())
+    assert tr_ids.isdisjoint(va_ids) and tr_ids.isdisjoint(te_ids) and va_ids.isdisjoint(te_ids)
+    assert set(tr_ids) | set(va_ids) == set(outer_tr.tolist())
+    # Group (patient) zero-leakage, verified against the FULL groups array.
+    tr_g = set(groups[inner_tr].tolist())
+    va_g = set(groups[inner_va].tolist())
+    te_g = set(groups[outer_te].tolist())
+    assert tr_g.isdisjoint(va_g) and tr_g.isdisjoint(te_g) and va_g.isdisjoint(te_g)
+
+    # (b) Non-contiguous, non-zero-based grouped outer indices (shuffled
+    # group blocks): indices are scattered across [100, 10516) and include
+    # global indices far beyond len(outer_tr).
+    rng = np.random.default_rng(0)
+    # Fit exactly (n_total - 100)//4 = 2604 group blocks into [100, 10516).
+    n_use = (n_total - 100) // 4
+    gshuf = rng.permutation(n_use)
+    outer_tr2 = np.concatenate([
+        np.arange(100 + 4 * g, 104 + 4 * g) for g in gshuf
+    ])
+    outer_te2 = np.arange(0, 100)
+    inner_tr2, inner_va2 = make_inner_val_split(
+        train_idx=outer_tr2, labels=labels, groups=groups,
+        seed=42, fold_idx=1, grouping="patient", val_frac=0.1,
+    )
+    assert inner_tr2.max() >= len(outer_tr2)  # global indices exceed sub-array length
+    assert set(inner_tr2.tolist()).isdisjoint(inner_va2.tolist())
+    assert set(inner_tr2.tolist()) | set(inner_va2.tolist()) == set(outer_tr2.tolist())
+    assert set(groups[inner_tr2].tolist()).isdisjoint(set(groups[inner_va2].tolist()))
+    assert set(groups[inner_va2].tolist()).isdisjoint(set(groups[outer_te2].tolist()))
+
+
 # ===========================================================================
 # 7. Campaign2 segmentation loss builders
 # ===========================================================================

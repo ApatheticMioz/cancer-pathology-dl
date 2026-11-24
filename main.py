@@ -473,9 +473,14 @@ def _campaign2_run(
 
     # Outer group-aware K-fold splits (reuse the validated splitter so the
     # outer train/test partitions have the same zero-leakage guarantee).
+    # Provenance sidecar is wired identically to the legacy k-fold branch
+    # (train_kfold_cv): required so a degenerate one-group-per-sample
+    # cardinality with grouping='patient' is validated via the sidecar
+    # instead of FATALing as a grouping defect.
     splits = make_group_kfold_splits(
         bundle["labels"], bundle["groups"], n_splits=k_folds, seed=seed,
         grouping=meta.get("grouping"),
+        provenance_path=DATASET_ROOTS[dataset] / "preprocessed" / "grouping_provenance.json",
     )
 
     run_dir = campaign_dir / run_id

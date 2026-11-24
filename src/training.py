@@ -219,9 +219,13 @@ def make_inner_val_split(
         inner_val = train_idx[va_sub]
 
     # Zero-leakage assertions (sample IDs and group IDs).
+    # NOTE: ``inner_train`` / ``inner_val`` are GLOBAL sample indices (mapped
+    # from ``train_idx``), so group lookups must use the full ``groups``
+    # array -- indexing ``sub_groups`` (length = len(train_idx)) with a global
+    # index blows up with IndexError whenever any global index >= len(train_idx).
     assert set(inner_train.tolist()).isdisjoint(inner_val.tolist()), "inner train/val sample overlap"
-    tr_g = set(np.unique(sub_groups[inner_train]))
-    va_g = set(np.unique(sub_groups[inner_val]))
+    tr_g = set(np.unique(groups[inner_train]))
+    va_g = set(np.unique(groups[inner_val]))
     assert tr_g.isdisjoint(va_g), "inner train/val group overlap (leakage!)"
     return inner_train, inner_val
 
