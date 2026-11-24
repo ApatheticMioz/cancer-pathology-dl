@@ -251,15 +251,22 @@ def audit_table(cfgs: list[dict]) -> list[str]:
     return rows
 
 
-def job_lines(c: dict) -> list[str]:
-    """Per-fold job bodies with skip-if-done; one job per fold."""
+def fold_queue_lines(configs: list[dict], lim_expr: str) -> list[str]:
+    """Emit fold-level background job queue with skip-if-done and slot limiting."""
     lines: list[str] = []
-    for k in range(5):
-        lines.append(f'  if [ -f "results/campaign2_controlled/{c["run_id"]}/fold_{k}/fold_metrics.json" ]; then')
-        lines.append(f'    echo "[skip] {c["run_id"]} fold_{k} already done"')
-        lines.append("  else")
-        lines.append(f"    {PYTHON} main.py {sh_list(run_cmd(c, k))} || exit 1")
-        lines.append("  fi")
+    for c in configs:
+        for k in range(5):
+            metrics = f"results/campaign2_controlled/{c['run_id']}/fold_{k}/fold_metrics.json"
+            lines.append(f'  if [ ! -f "{metrics}" ]; then')
+            lines.append(
+                f'    while [ $(jobs -rp | wc -l) -ge "{lim_expr}" ]; do wait -n || FAIL=1; done'
+            )
+            lines.append(f'    echo "== {c["run_id"]} fold_{k} (max_jobs={lim_expr})"')
+            lines.append(f"    {PYTHON} main.py {sh_list(run_cmd(c, k))} &")
+            lines.append("    PIDS+=($!)")
+            lines.append("  else")
+            lines.append(f'    echo "[skip] {c["run_id"]} fold_{k} already done"')
+            lines.append("  fi")
     return lines
 
 
@@ -433,17 +440,16 @@ print("OK")
         L.append(f"{block_fn}() {{")
         L.append(f"  # block {block_fn[-1]}")
         L.append("  local FAIL=0 PIDS=()")
-        for c in configs:
-            lim_expr = "${MAX_JOBS_512}" if (use_dynamic_512 and c["img_size"] == 512) else "${MAX_JOBS_STD}"
-            L.append(
-                f'  while [ $(jobs -rp | wc -l) -ge "{lim_expr}" ]; do wait -n || FAIL=1; done'
-            )
-            L.append(f"  echo \"== {c['run_id']} (max_jobs={lim_expr})\"")
-            L.append("  (")
-            L += [f"    {l}" for l in job_lines(c)]
-            L.append("  ) &")
-            L.append("  PIDS+=($!)")
-        L.append('  for pid in "${PIDS[@]}"; do wait "$pid" || FAIL=1; done')
+        if use_dynamic_512:
+            cfgs_256 = [c for c in configs if c["img_size"] == 256]
+            cfgs_512 = [c for c in configs if c["img_size"] == 512]
+            L += fold_queue_lines(cfgs_256, "${MAX_JOBS_STD}")
+            L.append('  for pid in "${PIDS[@]}"; do wait "$pid" || FAIL=1; done; PIDS=()')
+            L += fold_queue_lines(cfgs_512, "${MAX_JOBS_512}")
+            L.append('  for pid in "${PIDS[@]}"; do wait "$pid" || FAIL=1; done')
+        else:
+            L += fold_queue_lines(configs, "${MAX_JOBS_STD}")
+            L.append('  for pid in "${PIDS[@]}"; do wait "$pid" || FAIL=1; done')
         L.append(
             f'  if [ "$FAIL" -eq 1 ]; then'
             f' echo "block {block_fn[-1]}: one or more background jobs FAILED" >&2;'

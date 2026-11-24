@@ -99,11 +99,11 @@ from PIL import Image
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
 # Pinned by paper/figures/fig2_empty_dice.py — never delete, only regenerate
-# byte-identically on collision.
+# byte-identically on collision. (Only images stay pinned; masks are regenerated
+# cleanly with relative-delta RLE decoding under --regen-masks-only.)
 PINNED_FILES = {
     "images/1.2.276.0.7230010.3.1.4.8323329.1000.1517875165.878027.png",
     "images/1.2.276.0.7230010.3.1.4.8323329.10005.1517875220.958951.png",
-    "masks/1.2.276.0.7230010.3.1.4.8323329.10005.1517875220.958951_mask.png",
 }
 
 MIN_VALID_ROWS = 1000
@@ -113,19 +113,26 @@ logger = logging.getLogger("prep_siim_full")
 
 
 def rle_decode(encoded: str, shape: tuple[int, int]) -> np.ndarray:
-    """Decode one SIIM-ACR Kaggle RLE string (1-indexed, column-major).
+    """Decode one SIIM-ACR Kaggle RLE string (relative delta, column-major).
 
-    Returns a row-major uint8 mask with 0/1 values. ``-1`` / ``nan`` / empty
-    input yields an all-empty mask (negative row).
+    Kaggle's SIIM-ACR Pneumothorax release uses relative (delta-encoded)
+    run offsets (official ``rle2mask`` convention): each start token advances
+    ``current_position += start``, marks ``length`` pixels as foreground, then
+    advances ``current_position += length``, in column-major order before
+    transposing to row-major ``(h, w)``. ``-1`` / ``nan`` / empty yields an
+    all-empty mask.
     """
     h, w = shape
     mask = np.zeros(h * w, dtype=np.uint8)
     if not isinstance(encoded, str) or encoded.strip() in {"", "-1", "nan"}:
         return mask.reshape((h, w)).T
     tokens = np.array(encoded.split(), dtype=np.int64)
-    starts, lengths = tokens[0::2] - 1, tokens[1::2]
+    starts, lengths = tokens[0::2], tokens[1::2]
+    current_position = 0
     for s, l in zip(starts, lengths):
-        mask[s : s + l] = 1
+        current_position += int(s)
+        mask[current_position : current_position + int(l)] = 1
+        current_position += int(l)
     # Kaggle SIIM RLE runs down columns first; transpose to row-major pixels.
     return mask.reshape((h, w)).T
 
@@ -444,6 +451,96 @@ def build(
     return summary
 
 
+def _resolve_rle_csv(siim_root: Path, dicom_dir: Path, rle_csv: Path | None) -> Path:
+    if rle_csv is not None:
+        return rle_csv
+    candidates = [
+        dicom_dir.parent / "train-rle.csv",
+        dicom_dir.parent / "stage_2_train.csv",
+        siim_root / "_dl" / "train-rle.csv",
+        siim_root / "_dl" / "pneumothorax" / "train-rle.csv",
+    ]
+    found = next((p for p in candidates if p.exists()), None)
+    if found is None:
+        raise FileNotFoundError(
+            f"no RLE CSV (train-rle.csv / stage_2_train.csv) found near {dicom_dir} or {siim_root}"
+        )
+    return found
+
+
+def regen_masks_only(
+    siim_root: Path,
+    dicom_dir: Path,
+    rle_csv: Path | None = None,
+) -> dict:
+    """Deterministically regenerate ``preprocessed/masks/*_mask.png`` from index + RLE CSV.
+
+    Leaves ``preprocessed/images/``, ``preprocessed/index.csv``, and
+    ``preprocessed/grouping_provenance.json`` byte-identical.
+    """
+    index_csv = siim_root / "preprocessed" / "index.csv"
+    if not index_csv.exists():
+        raise FileNotFoundError(f"SIIM preprocessed index missing: {index_csv}")
+    rle_path = _resolve_rle_csv(siim_root, dicom_dir, rle_csv)
+    lookup = _load_rle_lookup(rle_path)
+
+    df = pd.read_csv(index_csv)
+    img_dir = siim_root / "preprocessed" / "images"
+    mask_dir = siim_root / "preprocessed" / "masks"
+    mask_dir.mkdir(parents=True, exist_ok=True)
+
+    empty_cache: dict[tuple[int, int], bytes] = {}
+    pos_areas: list[int] = []
+    n_pos = 0
+    n_neg = 0
+
+    for _, row in df.iterrows():
+        img_path = img_dir / Path(str(row["image_path"])).name
+        mask_path = mask_dir / Path(str(row["mask_path"])).name
+        if not img_path.exists():
+            raise FileNotFoundError(f"Missing preprocessed SIIM image: {img_path}")
+
+        image_id = img_path.stem
+        rles = lookup.get(image_id)
+        if rles is None:
+            raise RuntimeError(f"Missing RLE lookup entry for indexed SIIM image: {image_id}")
+
+        with Image.open(img_path) as im:
+            w, h = im.size  # PIL (width, height)
+
+        pos_rles = [r for r in rles if r not in {"", "-1", "nan"}]
+        if not pos_rles:
+            n_neg += 1
+            data = empty_cache.get((h, w))
+            if data is None:
+                data = _png_bytes(np.zeros((h, w), dtype=np.uint8))
+                empty_cache[(h, w)] = data
+            mask_path.write_bytes(data)
+            continue
+
+        n_pos += 1
+        mask = np.zeros((h, w), dtype=np.uint8)
+        for encoded in pos_rles:
+            mask = np.maximum(mask, rle_decode(encoded, (h, w)))
+        area = int(mask.sum())
+        if area == 0:
+            raise RuntimeError(f"Decoded empty mask for positive SIIM ImageId={image_id}")
+        pos_areas.append(area)
+        mask_path.write_bytes(_png_bytes(mask * 255))
+
+    return {
+        "index_csv": str(index_csv),
+        "rle_csv": str(rle_path),
+        "total": int(len(df)),
+        "positives": int(n_pos),
+        "negatives": int(n_neg),
+        "pos_area_min": int(min(pos_areas)) if pos_areas else 0,
+        "pos_area_median": int(np.median(pos_areas)) if pos_areas else 0,
+        "pos_area_max": int(max(pos_areas)) if pos_areas else 0,
+        "peak_rss_mb": float(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024.0),
+    }
+
+
 def main() -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -454,7 +551,20 @@ def main() -> int:
     p.add_argument("--index-only", action="store_true",
                    help="Re-emit index.csv with patient-level group_id (PatientID -> "
                         "StudyInstanceUID fallback) from DICOM headers only; no pixel decode")
+    p.add_argument("--regen-masks-only", action="store_true",
+                   help="Regenerate preprocessed/masks/*_mask.png in place using corrected "
+                        "relative-delta rle_decode without modifying images or index.csv")
     args = p.parse_args()
+
+    if args.regen_masks_only:
+        summary = regen_masks_only(args.siim_root, args.dicom_dir, args.rle_csv)
+        print("SIIM-ACR mask regeneration summary")
+        print(f"  index.csv            : {summary['index_csv']}")
+        print(f"  rle_csv              : {summary['rle_csv']}")
+        print(f"  total / pos / neg    : {summary['total']} / {summary['positives']} / {summary['negatives']}")
+        print(f"  pos area min/med/max : {summary['pos_area_min']} / {summary['pos_area_median']} / {summary['pos_area_max']}")
+        print(f"  peak RSS             : {summary['peak_rss_mb']:.1f} MB")
+        return 0
 
     if args.index_only:
         summary = reindex_patient_groups(args.siim_root, args.dicom_dir)

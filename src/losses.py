@@ -19,6 +19,7 @@ def _prepare_probs_and_targets(
     logits: torch.Tensor,
     targets: torch.Tensor,
     seg_classes: int,
+    batch_reduction: bool = False,
 ) -> tuple[torch.Tensor, torch.Tensor, tuple[int, ...]]:
     """Cast logits to float32 probabilities and shape-align float32 targets."""
     logits_f = logits.float()
@@ -27,7 +28,11 @@ def _prepare_probs_and_targets(
         tgt = targets.float()
         if tgt.ndim == probs.ndim - 1:
             tgt = tgt.unsqueeze(1)
-        reduce_dims = tuple(range(1, probs.ndim))
+        reduce_dims = (
+            tuple(range(0, probs.ndim))
+            if batch_reduction
+            else tuple(range(1, probs.ndim))
+        )
         return probs, tgt, reduce_dims
 
     probs = torch.softmax(logits_f, dim=1)
@@ -37,22 +42,34 @@ def _prepare_probs_and_targets(
     one_hot = F.one_hot(tgt_idx.long(), num_classes=seg_classes)
     perm = (0, one_hot.ndim - 1, *range(1, one_hot.ndim - 1))
     tgt = one_hot.permute(*perm).float()
-    reduce_dims = tuple(range(2, probs.ndim))
+    reduce_dims = (
+        (0, *range(2, probs.ndim))
+        if batch_reduction
+        else tuple(range(2, probs.ndim))
+    )
     return probs, tgt, reduce_dims
 
 
 class SoftDiceLoss(nn.Module):
     """Soft Dice loss computed in float32 to prevent mixed-precision underflow."""
 
-    def __init__(self, seg_classes: int = 1, smooth: float = 1.0) -> None:
+    def __init__(
+        self,
+        seg_classes: int = 1,
+        smooth: float = 1.0,
+        batch_reduction: bool = True,
+    ) -> None:
         super().__init__()
         if seg_classes < 1:
             raise ValueError(f"seg_classes must be >= 1, got {seg_classes}")
         self.seg_classes = int(seg_classes)
         self.smooth = float(smooth)
+        self.batch_reduction = bool(batch_reduction)
 
     def forward(self, logits: torch.Tensor, targets: torch.Tensor) -> torch.Tensor:
-        probs, tgt, dims = _prepare_probs_and_targets(logits, targets, self.seg_classes)
+        probs, tgt, dims = _prepare_probs_and_targets(
+            logits, targets, self.seg_classes, batch_reduction=self.batch_reduction
+        )
         inter = (probs * tgt).sum(dim=dims)
         denom = probs.sum(dim=dims) + tgt.sum(dim=dims)
         dice = (2.0 * inter + self.smooth) / (denom + self.smooth)
@@ -62,10 +79,15 @@ class SoftDiceLoss(nn.Module):
 class BCEDiceLoss(nn.Module):
     """0.5 * BCEWithLogitsLoss + 0.5 * SoftDiceLoss for binary segmentation."""
 
-    def __init__(self, smooth: float = 1.0) -> None:
+    def __init__(self, smooth: float = 1.0, batch_reduction: bool = True) -> None:
         super().__init__()
+        self.batch_reduction = bool(batch_reduction)
         self.bce = nn.BCEWithLogitsLoss()
-        self.dice = SoftDiceLoss(seg_classes=1, smooth=smooth)
+        self.dice = SoftDiceLoss(
+            seg_classes=1,
+            smooth=smooth,
+            batch_reduction=self.batch_reduction,
+        )
 
     def forward(self, logits: torch.Tensor, targets: torch.Tensor) -> torch.Tensor:
         logits_f = logits.float()
@@ -85,6 +107,7 @@ class FocalTverskyLoss(nn.Module):
         beta: float = 0.7,
         gamma: float = 0.75,
         smooth: float = 1.0,
+        batch_reduction: bool = True,
     ) -> None:
         super().__init__()
         if seg_classes < 1:
@@ -94,9 +117,12 @@ class FocalTverskyLoss(nn.Module):
         self.beta = float(beta)
         self.gamma = float(gamma)
         self.smooth = float(smooth)
+        self.batch_reduction = bool(batch_reduction)
 
     def forward(self, logits: torch.Tensor, targets: torch.Tensor) -> torch.Tensor:
-        probs, tgt, dims = _prepare_probs_and_targets(logits, targets, self.seg_classes)
+        probs, tgt, dims = _prepare_probs_and_targets(
+            logits, targets, self.seg_classes, batch_reduction=self.batch_reduction
+        )
         tp = (probs * tgt).sum(dim=dims)
         fp = (probs * (1.0 - tgt)).sum(dim=dims)
         fn = ((1.0 - probs) * tgt).sum(dim=dims)
@@ -132,9 +158,9 @@ def build_seg_criterion(seg_loss_name: str, seg_classes: int) -> nn.Module:
                 "bce_dice loss is only defined for binary segmentation "
                 f"(seg_classes == 1); got seg_classes={seg_classes}."
             )
-        return BCEDiceLoss()
+        return BCEDiceLoss(batch_reduction=True)
     if seg_loss_name == "focal_tversky":
-        return FocalTverskyLoss(seg_classes=seg_classes)
+        return FocalTverskyLoss(seg_classes=seg_classes, batch_reduction=True)
     raise ValueError(f"Unknown segmentation loss: {seg_loss_name!r}")
 
 

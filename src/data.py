@@ -39,26 +39,31 @@ logger = logging.getLogger(__name__)
 # Transforms
 # ---------------------------------------------------------------------------
 
-def build_transforms(img_size: int):
+def build_transforms(img_size: int, allow_vflip: bool = True):
     """Build train and validation albumentation pipelines.
 
     Args:
         img_size: Target square dimension for resizing.
+        allow_vflip: Whether to include random vertical flipping in train transforms.
 
     Returns:
         Tuple of (train_transform, val_transform).
     """
-    train_tf = A.Compose(
+    train_ops = [
+        A.Resize(img_size, img_size),
+        A.HorizontalFlip(p=0.5),
+    ]
+    if allow_vflip:
+        train_ops.append(A.VerticalFlip(p=0.5))
+    train_ops.extend(
         [
-            A.Resize(img_size, img_size),
-            A.HorizontalFlip(p=0.5),
-            A.VerticalFlip(p=0.5),
             A.Rotate(limit=15, p=0.5),
             A.Affine(shear=(-10, 10), p=0.5),
             A.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),
             ToTensorV2(),
         ]
     )
+    train_tf = A.Compose(train_ops)
     val_tf = A.Compose(
         [
             A.Resize(img_size, img_size),
@@ -477,33 +482,58 @@ def parse_tcga(root: Path) -> dict:
     }
 
 
-def parse_panda(root: Path, skip_macenko: bool = False) -> dict:
+def parse_panda(root: Path, skip_macenko: bool = False, img_size: int | None = None) -> dict:
     """Parse PANDA prostate images using train.csv.
 
     Args:
         root: Dataset root directory.
         skip_macenko: If True, load raw images instead of Macenko-normalized
             images (ablation study for domain shift impact).
+        img_size: Optional target image size; when 128 and ``preprocessed_128``
+            manifest exists, loads pre-resized 128px images and masks.
     """
     train_csv = root / "train.csv"
     if not train_csv.exists():
         raise FileNotFoundError("PANDA train.csv missing")
 
-    # Select image directory based on Macenko ablation flag
-    if skip_macenko:
-        image_dir = first_existing([
-            root / "train_images",
-            root / "images",
-        ])
-        logger.info("PANDA: loading RAW images (Macenko normalization bypassed)")
+    if img_size == 128 and (root / "preprocessed_128" / "_manifest.json").exists():
+        cache_root = root / "preprocessed_128"
+        if skip_macenko:
+            image_dir = cache_root / "images_raw"
+            logger.info(
+                "PANDA: using pre-resized 128px cache (RAW images, Macenko bypassed: %s)",
+                cache_root,
+            )
+        else:
+            image_dir = cache_root / "images_macenko"
+            logger.info(
+                "PANDA: using pre-resized 128px cache (Macenko images: %s)",
+                cache_root,
+            )
+        mask_dir = cache_root / "masks"
     else:
-        image_dir = root / "preprocessed_macenko" / "images"
+        # Select image directory based on Macenko ablation flag
+        if skip_macenko:
+            image_dir = first_existing([
+                root / "train_images" / "train_images",
+                root / "train_images",
+                root / "images",
+            ])
+            logger.info("PANDA: loading RAW images (Macenko normalization bypassed)")
+        else:
+            image_dir = root / "preprocessed_macenko" / "images"
 
-    mask_dir = first_existing([root / "train_label_masks" / "train_label_masks", root / "train_label_masks"])
+        mask_dir = first_existing([
+            root / "train_label_masks" / "train_label_masks",
+            root / "train_label_masks",
+        ])
+
     if image_dir is None or mask_dir is None:
         raise FileNotFoundError("PANDA train_images/train_label_masks directory missing")
     if not image_dir.exists():
         raise FileNotFoundError(f"PANDA image directory missing: {image_dir}")
+    if not mask_dir.exists():
+        raise FileNotFoundError(f"PANDA mask directory missing: {mask_dir}")
 
     image_map = _index_stems(image_dir, ["*.tif", "*.tiff", "*.png", "*.jpg", "*.jpeg"])
     mask_map = _index_stems(mask_dir, ["*.tif", "*.tiff", "*.png", "*.jpg", "*.jpeg"])
@@ -546,12 +576,12 @@ def parse_panda(root: Path, skip_macenko: bool = False) -> dict:
     }
 
 
-def parse_siim(root: Path) -> dict:
+def parse_siim(root: Path, img_size: int | None = None) -> dict:
     """Parse SIIM pneumothorax from preprocessed index.csv.
 
-    Uses explicit, hardcoded directory structure relative to *root*:
-        images -> root/preprocessed/images/<filename>
-        masks  -> root/preprocessed/masks/<filename>
+    Uses explicit directory structure relative to *root*:
+        images -> root/preprocessed/images/<filename> (or preprocessed_224 when img_size==224)
+        masks  -> root/preprocessed/masks/<filename> (or preprocessed_224 when img_size==224)
     """
     index_csv = root / "preprocessed" / "index.csv"
     if not index_csv.exists():
@@ -563,8 +593,13 @@ def parse_siim(root: Path) -> dict:
         raise ValueError("SIIM preprocessed/index.csv has invalid columns")
 
     # Build absolute paths from filenames only
-    img_dir = root / "preprocessed" / "images"
-    mask_dir = root / "preprocessed" / "masks"
+    if img_size == 224 and (root / "preprocessed_224" / "_manifest.json").exists():
+        img_dir = root / "preprocessed_224" / "images"
+        mask_dir = root / "preprocessed_224" / "masks"
+        logger.info("SIIM: using pre-resized 224px cache (%s)", root / "preprocessed_224")
+    else:
+        img_dir = root / "preprocessed" / "images"
+        mask_dir = root / "preprocessed" / "masks"
 
     df["image_path"] = df["image_path"].astype(str).map(
         lambda p: str(img_dir / Path(p).name)
@@ -669,7 +704,12 @@ def parse_pannuke(root: Path, skip_macenko: bool = False) -> dict:
     }
 
 
-def load_dataset_bundle(dataset: str, root: Path, skip_macenko: bool = False) -> dict:
+def load_dataset_bundle(
+    dataset: str,
+    root: Path,
+    skip_macenko: bool = False,
+    img_size: int | None = None,
+) -> dict:
     """Load and validate a full dataset bundle.
 
     Args:
@@ -677,6 +717,8 @@ def load_dataset_bundle(dataset: str, root: Path, skip_macenko: bool = False) ->
         root: Path to the dataset root directory.
         skip_macenko: If True, bypass Macenko normalization for datasets
             that support it (panda, pannuke). Tests domain shift impact.
+        img_size: Optional effective image size for resolution-specific
+            preprocessed caches (e.g. PANDA 128px, SIIM 224px).
 
     Returns:
         Dict with keys: images, masks, labels, groups.
@@ -687,15 +729,15 @@ def load_dataset_bundle(dataset: str, root: Path, skip_macenko: bool = False) ->
             dataset.upper(),
         )
 
-    # Router: parsers that accept the skip_macenko flag
+    # Router: parsers that accept the skip_macenko / img_size flags
     if dataset == "panda":
-        bundle = parse_panda(root, skip_macenko=skip_macenko)
+        bundle = parse_panda(root, skip_macenko=skip_macenko, img_size=img_size)
     elif dataset == "pannuke":
         bundle = parse_pannuke(root, skip_macenko=skip_macenko)
     elif dataset == "tcga":
         bundle = parse_tcga(root)
     elif dataset == "siim":
-        bundle = parse_siim(root)
+        bundle = parse_siim(root, img_size=img_size)
     else:
         raise ValueError(f"Unsupported dataset: {dataset}")
     num_classes = DATASET_META[dataset]["num_classes"]
@@ -769,7 +811,8 @@ class MultiTaskDataset(Dataset):
             return self.cache[idx]
 
         image = np.array(Image.open(self.image_paths[idx]).convert("RGB"))
-        mask = np.array(Image.open(self.mask_paths[idx]).convert("L"))
+        raw_mask = np.array(Image.open(self.mask_paths[idx]))
+        mask = raw_mask.max(axis=2) if raw_mask.ndim == 3 else raw_mask
 
         if self.cache_size > 0:
             if len(self.cache) >= self.cache_size:
@@ -804,7 +847,7 @@ class MultiTaskDataset(Dataset):
             mask = mask.astype(np.float32)
             if float(mask.max()) > float(self.seg_classes - 1):
                 mask = np.rint(mask * ((self.seg_classes - 1) / 255.0))
-            mask = np.clip(mask, 0, self.seg_classes - 1).astype(np.int64)
+            mask = np.clip(mask, 0, self.seg_classes - 1).astype(np.uint8)
 
         # Augmentation
         if self.transform is not None:

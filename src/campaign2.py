@@ -37,6 +37,7 @@ from src.metrics import (
     compute_classification_metrics,
     dice_coefficient,
     dice_coefficient_per_sample,
+    positive_slice_dice,
 )
 from src.models import MultiTaskUNet
 from src.optimization import (
@@ -65,9 +66,9 @@ def foreground_classes_for(dataset: str, seg_classes: int) -> list[int] | None:
     if seg_classes == 1:
         return None
     if dataset == "panda":
-        return [1]
+        return [1, 2, 3, 4, 5]
     if dataset == "pannuke":
-        return [1, 2, 3, 4]
+        return [0, 1, 2, 3, 4]
     return [c for c in range(seg_classes) if c != 0]
 
 
@@ -346,7 +347,7 @@ def _run_train_epoch(
             if smoke_test
             else set(
                 int(i)
-                for i in np.linspace(0, n_loader - 1, min(20, n_loader), dtype=int)
+                for i in np.linspace(0, n_loader - 1, min(8, n_loader), dtype=int)
             )
         )
     else:
@@ -545,7 +546,7 @@ def _run_eval_epoch(
     fg_classes: list[int] | None = None,
     case_ids: list[str] | None = None,
     groups: np.ndarray | None = None,
-) -> tuple[float, float, float, dict | None]:
+) -> tuple[float, float, float, float | None, dict | None]:
     """Run inner-val or one-shot outer-test evaluation."""
     model.eval()
     total_batches = min(2, len(loader)) if smoke_test else len(loader)
@@ -556,6 +557,7 @@ def _run_eval_epoch(
     correct = 0
     total = 0
     dice_vals: list[float] = []
+    pos_dice_vals: list[float] = []
     steps = 0
     detail = (
         {
@@ -603,6 +605,9 @@ def _run_eval_epoch(
             correct += int((cls_out_f.argmax(dim=1) == labels).sum().item())
             total += int(labels.size(0))
             dice_vals.append(dice_coefficient(seg_out_f, masks, seg_classes))
+            pos_d = positive_slice_dice(seg_out_f, masks, seg_classes)
+            if pos_d is not None:
+                pos_dice_vals.append(pos_d)
             steps += 1
 
             if detail is not None:
@@ -626,7 +631,14 @@ def _run_eval_epoch(
             list(groups[:n_eval]) if groups is not None else [str(i) for i in range(n_eval)]
         )
 
-    return total_loss_sum / steps, correct / total, float(np.mean(dice_vals)), detail
+    val_dice_pos = float(np.mean(pos_dice_vals)) if pos_dice_vals else None
+    return (
+        total_loss_sum / steps,
+        correct / total,
+        float(np.mean(dice_vals)),
+        val_dice_pos,
+        detail,
+    )
 
 
 def _write_grad_epoch_summary(
@@ -725,7 +737,8 @@ def run_campaign2_fold(
     )
 
     img_size = int(getattr(args, "img_size", None) or meta["img_size"])
-    train_tf, val_tf = build_transforms(img_size)
+    allow_vflip = dataset != "siim"
+    train_tf, val_tf = build_transforms(img_size, allow_vflip=allow_vflip)
     batch_size = int(args.batch_size)
     grad_accum = max(1, int(getattr(args, "grad_accum", 1)))
     binary_positive_min = int(meta.get("binary_positive_min", 1))
@@ -842,6 +855,8 @@ def run_campaign2_fold(
         "lambda_cls": float(getattr(args, "lambda_cls", 1.0)),
         "gradnorm_alpha": gradnorm_alpha,
         "img_size": img_size,
+        "allow_vflip": bool(allow_vflip),
+        "batch_dice_reduction": bool(seg_loss_name in {"bce_dice", "focal_tversky"}),
         "batch_size": batch_size,
         "grad_accum": grad_accum,
         "epochs": int(args.epochs),
@@ -896,7 +911,7 @@ def run_campaign2_fold(
         )
         total_opt_steps += epoch_opt_steps
 
-        vl_loss, vl_acc, vl_dice, _ = _run_eval_epoch(
+        vl_loss, vl_acc, vl_dice, vl_dice_pos, _ = _run_eval_epoch(
             model=model,
             loader=val_loader,
             seg_criterion=seg_criterion,
@@ -933,6 +948,7 @@ def run_campaign2_fold(
                 "val_loss": float(vl_loss),
                 "val_acc": float(vl_acc),
                 "val_dice": float(vl_dice),
+                "val_dice_pos": vl_dice_pos,
                 "monitor": float(monitor),
                 "monitor_name": monitor_name,
                 "best_monitor": float(best_monitor),
@@ -960,7 +976,7 @@ def run_campaign2_fold(
     if ckpt_path.exists():
         load_checkpoint(model, ckpt_path, device)
 
-    test_loss, test_acc, test_dice, test_ps = _run_eval_epoch(
+    test_loss, test_acc, test_dice, _, test_ps = _run_eval_epoch(
         model=model,
         loader=test_loader,
         seg_criterion=seg_criterion,

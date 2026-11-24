@@ -1251,8 +1251,8 @@ def test_compute_test_disaggregated_panda_and_pannuke():
     assert out_panda["disaggregated"]["q_empty_fg"] == pytest.approx(8.0 / 9.0)
     assert out_panda["disaggregated"]["dice_fg_present"] == pytest.approx(0.8)
 
-    # PanNuke: fg_classes=[1,2,3,4], non-ordinal (qwk is None)
-    assert foreground_classes_for("pannuke", 6) == [1, 2, 3, 4]
+    # PanNuke: fg_classes=[0,1,2,3,4] (5=Background), non-ordinal (qwk is None)
+    assert foreground_classes_for("pannuke", 6) == [0, 1, 2, 3, 4]
     y_true_pn = [i % 4 for i in range(n)]
     info_pn = {
         "y_true": y_true_pn, "y_pred": y_true_pn,
@@ -1710,6 +1710,108 @@ def test_launcher_generator_45_configs_block_e_and_registry_default_no_c1(tmp_pa
     md_text = md_out.read_text()
     assert "## Campaign I (" not in md_text
     assert "campaign1" not in md_text.lower()
+
+
+# ===========================================================================
+# 12. SIIM / PANDA / PanNuke / Batch-reduction regression tests
+# ===========================================================================
+
+def test_prep_siim_rle_decode_relative_delta():
+    """scripts/prep_siim_full.py::rle_decode must decode relative-delta
+    column-major RLE tokens accurately and map '-1' to an all-zero mask."""
+    from scripts.prep_siim_full import rle_decode
+
+    # Relative tokens: advance +2, run 3 (flat 2,3,4 -> col 0 rows 2,3,4);
+    # advance +4 from 5 -> 9, run 2 (flat 9,10 -> col 1 rows 1,2).
+    out = rle_decode("2 3 4 2", (8, 8))
+    expected = np.zeros((8, 8), dtype=np.uint8)
+    expected[2:5, 0] = 1
+    expected[1:3, 1] = 1
+    assert out.shape == (8, 8)
+    assert int(out.sum()) == 5
+    assert np.array_equal(out, expected)
+
+    empty = rle_decode("-1", (8, 8))
+    assert empty.shape == (8, 8)
+    assert int(empty.sum()) == 0
+
+
+def test_multitask_dataset_panda_bgr_rgb_mask_preserves_all_classes(tmp_path):
+    """MultiTaskDataset must preserve all 6 classes {0..5} when loading
+    BGR-encoded PANDA RGB PNG masks (R=0, G=0, B in {0..5})."""
+    from PIL import Image
+    from src.data import MultiTaskDataset, build_transforms
+
+    img_arr = np.full((16, 16, 3), 128, dtype=np.uint8)
+    mask_rgb = np.zeros((16, 16, 3), dtype=np.uint8)
+    for cls_id in range(6):
+        mask_rgb[cls_id * 2 : (cls_id + 1) * 2, :, 2] = cls_id
+
+    img_p = tmp_path / "panda_img.png"
+    msk_p = tmp_path / "panda_mask.png"
+    Image.fromarray(img_arr, mode="RGB").save(img_p)
+    Image.fromarray(mask_rgb, mode="RGB").save(msk_p)
+
+    _, val_tf = build_transforms(16)
+    ds = MultiTaskDataset(
+        image_paths=np.array([str(img_p)]),
+        mask_paths=np.array([str(msk_p)]),
+        labels=np.array([3], dtype=np.int64),
+        seg_classes=6,
+        transform=val_tf,
+    )
+    _, mask_t, label_t = ds[0]
+    assert int(label_t.item()) == 3
+    assert mask_t.dtype == torch.long
+    assert set(mask_t.unique().tolist()) == {0, 1, 2, 3, 4, 5}
+    assert torch.equal(mask_t, torch.from_numpy(mask_rgb[:, :, 2]).long())
+
+
+def test_foreground_classes_for_panda_and_pannuke():
+    assert foreground_classes_for("panda", 6) == [1, 2, 3, 4, 5]
+    assert foreground_classes_for("pannuke", 6) == [0, 1, 2, 3, 4]
+
+
+def test_batch_reduction_losses_prevent_empty_slice_collapse():
+    """BCEDiceLoss(batch_reduction=True) and FocalTverskyLoss(seg_classes=1,
+    batch_reduction=True) retain non-zero positive-slice sensitivity and avoid
+    empty-slice collapse on a 78%-empty batch predicting all-negative logits."""
+    n, h, w = 50, 16, 16  # 39 empty (78%), 11 positive (22%)
+    targets = torch.zeros((n, 1, h, w), dtype=torch.float32)
+    targets[:11, :, 4:8, 4:8] = 1.0
+    pos_fg = targets == 1.0
+
+    for loss_fn, per_sample_fn in (
+        (BCEDiceLoss(batch_reduction=True), BCEDiceLoss(batch_reduction=False)),
+        (
+            FocalTverskyLoss(seg_classes=1, batch_reduction=True),
+            FocalTverskyLoss(seg_classes=1, batch_reduction=False),
+        ),
+    ):
+        logits = torch.full((n, 1, h, w), -5.0, dtype=torch.float32, requires_grad=True)
+        loss_b = loss_fn(logits, targets)
+        assert torch.isfinite(loss_b)
+        loss_b.backward()
+        pos_grad = logits.grad[pos_fg]
+        assert torch.isfinite(pos_grad).all()
+        assert float(pos_grad.abs().mean().item()) > 1e-5
+        assert float(pos_grad.max().item()) < 0.0
+
+        with torch.no_grad():
+            loss_ps = per_sample_fn(logits.detach(), targets)
+            assert float(loss_b.item()) > float(loss_ps.item())
+            assert float(loss_b.item()) > 0.45
+
+
+def test_build_transforms_allow_vflip_toggle():
+    import albumentations as A
+    from src.data import build_transforms
+
+    tr_no_vf, _ = build_transforms(224, allow_vflip=False)
+    assert not any(isinstance(t, A.VerticalFlip) for t in tr_no_vf.transforms)
+
+    tr_with_vf, _ = build_transforms(224, allow_vflip=True)
+    assert any(isinstance(t, A.VerticalFlip) for t in tr_with_vf.transforms)
 
 
 if __name__ == "__main__":

@@ -665,7 +665,10 @@ def run_reproduction(args: argparse.Namespace) -> dict:
     bundles = {}
     for dataset in sorted(set(d for d, _ in runs)):
         root = DATASET_ROOTS[dataset]
-        bundle = load_dataset_bundle(dataset, root, skip_macenko=args.no_macenko)
+        eff_img_size = int(getattr(args, "img_size", None) or DATASET_META[dataset]["img_size"])
+        bundle = load_dataset_bundle(
+            dataset, root, skip_macenko=args.no_macenko, img_size=eff_img_size
+        )
         bundles[dataset] = bundle
         labels, counts = np.unique(bundle["labels"], return_counts=True)
         label_dist = {int(k): int(v) for k, v in zip(labels, counts)}
