@@ -14,6 +14,7 @@ import json
 import logging
 import math
 import os
+import shutil
 import time
 from pathlib import Path
 
@@ -22,6 +23,8 @@ import torch
 import torch.nn as nn
 import torch.optim as optim
 from torch.utils.data import DataLoader
+
+from sklearn.model_selection import GroupShuffleSplit, StratifiedShuffleSplit
 
 from src.checkpoints import load_checkpoint, load_training_state, save_checkpoint, save_training_state
 from src.config import (
@@ -45,10 +48,401 @@ from src.loader_tuning import (
     resolve_batch_size,
 )
 from src.metrics import dice_coefficient, dice_coefficient_per_sample, iou_coefficient, positive_slice_dice
-from src.models import GradNormBalancer, MultiTaskUNet
-from src.utils import append_jsonl, fmt_seconds, now_iso
+from src.models import GradNormBalancer, MultiTaskUNet, pcgrad_project
+from src.utils import append_jsonl, atomic_json_write, fmt_seconds, now_iso
 
 logger = logging.getLogger(__name__)
+
+
+# ---------------------------------------------------------------------------
+# Journal-v2 segmentation losses (computed in float32 to avoid bf16 underflow)
+# ---------------------------------------------------------------------------
+
+def _soft_dice_loss_binary(pred_logits: torch.Tensor, target: torch.Tensor, eps: float = 1e-6) -> torch.Tensor:
+    """Soft Dice loss for a binary (single-channel) task, computed in float32."""
+    p = torch.sigmoid(pred_logits.float())
+    t = target.float()
+    inter = (p * t).sum(dim=(1, 2, 3))
+    union = p.sum(dim=(1, 2, 3)) + t.sum(dim=(1, 2, 3))
+    dice = (2.0 * inter + eps) / (union + eps)
+    return (1.0 - dice).mean()
+
+
+def _soft_dice_loss_multiclass(pred_logits: torch.Tensor, target: torch.Tensor, num_classes: int, eps: float = 1e-6) -> torch.Tensor:
+    """Soft Dice (soft-overlap) loss for a multiclass task, computed in float32."""
+    logp = pred_logits.float()
+    t = torch.nn.functional.one_hot(target, num_classes).permute(0, 3, 1, 2).float()
+    p = torch.softmax(logp, dim=1)
+    inter = (p * t).sum(dim=(2, 3))
+    union = p.sum(dim=(2, 3)) + t.sum(dim=(2, 3))
+    dice = (2.0 * inter + eps) / (union + eps)
+    return (1.0 - dice).mean(dim=1).mean()
+
+
+class SoftDiceLoss(nn.Module):
+    """Soft Dice loss (float32). Binary for ``num_classes == 1`` else multiclass."""
+
+    def __init__(self, num_classes: int, eps: float = 1e-6):
+        super().__init__()
+        self.num_classes = int(num_classes)
+        self.eps = float(eps)
+
+    def forward(self, logits: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
+        if self.num_classes == 1:
+            return _soft_dice_loss_binary(logits, target, self.eps)
+        return _soft_dice_loss_multiclass(logits, target, self.num_classes, self.eps)
+
+
+class FocalTverskyLoss(nn.Module):
+    """Focal Tversky Loss (Abdin et al. 2018), applied to sigmoid / softmax outputs.
+
+    Parameters: alpha weights false positives, beta weights false negatives,
+    gamma controls the focal modulation. All arithmetic is in float32.
+    """
+
+    def __init__(self, num_classes: int, alpha: float = 0.3, beta: float = 0.7,
+                 gamma: float = 0.75, eps: float = 1e-7):
+        super().__init__()
+        self.num_classes = int(num_classes)
+        self.alpha = float(alpha)
+        self.beta = float(beta)
+        self.gamma = float(gamma)
+        self.eps = float(eps)
+
+    def forward(self, logits: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
+        if self.num_classes == 1:
+            p = torch.sigmoid(logits.float())
+            t = target.float()
+            tp = (p * t).sum(dim=(1, 2, 3))
+            fp = (p * (1.0 - t)).sum(dim=(1, 2, 3))
+            fn = ((1.0 - p) * t).sum(dim=(1, 2, 3))
+            tversky = (tp + self.eps) / (tp + self.beta * fn + self.alpha * fp + self.eps)
+            return ((1.0 - tversky) ** self.gamma).mean()
+        p = torch.softmax(logits.float(), dim=1)
+        t = torch.nn.functional.one_hot(target, self.num_classes).permute(0, 3, 1, 2).float()
+        tp = (p * t).sum(dim=(2, 3))
+        fp = (p * (1.0 - t)).sum(dim=(2, 3))
+        fn = ((1.0 - p) * t).sum(dim=(2, 3))
+        tversky = (tp + self.eps) / (tp + self.beta * fn + self.alpha * fp + self.eps)
+        # Scalar (batch- AND class-mean) so the training loop's ``torch.isfinite(loss)``
+        # guard and GradScaler work identically for binary and multiclass.
+        return ((1.0 - tversky) ** self.gamma).mean()
+
+
+def build_seg_criterion(seg_loss: str, seg_classes: int) -> nn.Module:
+    """Build the segmentation criterion from the ``--seg-loss`` choice.
+
+    * ``default``: BCEWithLogitsLoss (binary) / CrossEntropyLoss (multiclass).
+    * ``bce_dice``: 0.5*BCEWithLogits + 0.5*SoftDice for binary; raises a clean
+      ValueError if mistakenly requested for ``seg_classes > 1`` (the multiclass
+      path is handled by the default/FTL branches).
+    * ``focal_tversky``: FocalTverskyLoss applied to sigmoid / softmax outputs.
+    """
+    if seg_loss == "default":
+        return nn.BCEWithLogitsLoss() if seg_classes == 1 else nn.CrossEntropyLoss()
+    if seg_loss == "bce_dice":
+        if seg_classes != 1:
+            raise ValueError(
+                "--seg-loss bce_dice is defined for binary segmentation "
+                f"(seg_classes==1); got seg_classes={seg_classes}. Use 'default' "
+                "or 'focal_tversky' for multiclass."
+            )
+        return _BCEDiceLoss()
+    if seg_loss == "focal_tversky":
+        return FocalTverskyLoss(seg_classes)
+    raise ValueError(f"unknown --seg-loss: {seg_loss!r}")
+
+
+class _BCEDiceLoss(nn.Module):
+    """0.5 * BCEWithLogitsLoss + 0.5 * SoftDiceLoss (binary, float32 Dice)."""
+
+    def __init__(self):
+        super().__init__()
+        self.bce = nn.BCEWithLogitsLoss()
+
+    def forward(self, logits: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
+        bce = self.bce(logits.float(), target.float())
+        dice = _soft_dice_loss_binary(logits, target)
+        return 0.5 * bce + 0.5 * dice
+
+
+# ---------------------------------------------------------------------------
+# Journal-v2 inner-val / outer-test splitter (zero patient/group leakage)
+# ---------------------------------------------------------------------------
+
+def make_inner_val_split(
+    train_idx: np.ndarray,
+    labels: np.ndarray,
+    groups: np.ndarray,
+    seed: int,
+    fold_idx: int,
+    grouping: str | None,
+    val_frac: float = 0.1,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Deterministically split an outer fold's ``train_idx`` into
+    ``(inner_train_idx, inner_val_idx)`` with guaranteed zero overlap in BOTH
+    sample IDs and group IDs.
+
+    Group-aware datasets (``grouping == 'patient'`` and multiple samples per
+    group) use ``GroupShuffleSplit`` on the group labels so no patient group
+    spans the two partitions. Trivial / per-image / per-patch datasets (one
+    sample per group, as with PANDA/SIIM/PanNuke) use a seeded
+    ``StratifiedShuffleSplit`` on the class labels (deterministic given
+    ``seed + fold_idx``).
+    """
+    sub_labels = labels[train_idx]
+    sub_groups = groups[train_idx]
+    n = len(train_idx)
+    n_val = max(1, int(round(val_frac * n)))
+    n_val = min(n_val, max(0, n - 1))
+
+    n_unique_groups = len(np.unique(sub_groups))
+    group_aware = (grouping == "patient") and (n_unique_groups < n)
+
+    if group_aware:
+        # NOTE: GroupShuffleSplit counts ``test_size`` in GROUPS, not samples —
+        # passing the integer ``n_val`` here raises whenever n_val >= n_groups.
+        # Use the float fraction so sklearn derives the group count itself.
+        gss = GroupShuffleSplit(n_splits=1, test_size=val_frac, random_state=seed + fold_idx)
+        # GroupShuffleSplit requires an explicit ``groups`` argument (X is
+        # unused, so pass a zero array of the right length).
+        X_zero = np.zeros(n, dtype=np.int64)
+        for tr_sub, va_sub in gss.split(X_zero, groups=sub_groups):
+            inner_train = train_idx[tr_sub]
+            inner_val = train_idx[va_sub]
+    else:
+        n_splits = max(2, n)  # StratifiedShuffleSplit requires n_splits >= 2
+        ss = StratifiedShuffleSplit(n_splits=n_splits, test_size=n_val, random_state=seed + fold_idx)
+        # Only the first (seed-deterministic) split is consumed.
+        tr_sub, va_sub = next(ss.split(np.zeros(n), sub_labels))
+        inner_train = train_idx[tr_sub]
+        inner_val = train_idx[va_sub]
+
+    # Zero-leakage assertions (sample IDs and group IDs).
+    assert set(inner_train.tolist()).isdisjoint(inner_val.tolist()), "inner train/val sample overlap"
+    tr_g = set(np.unique(sub_groups[inner_train]))
+    va_g = set(np.unique(sub_groups[inner_val]))
+    assert tr_g.isdisjoint(va_g), "inner train/val group overlap (leakage!)"
+    return inner_train, inner_val
+
+
+def _default_fg_classes(dataset: str, seg_classes: int) -> list[int] | None:
+    """Foreground-class list for the disaggregated / naive metrics.
+
+    PANDA on-disk masks are ``{0, 1}`` -> foreground ``[1]``; PanNuke uses
+    ``{1,2,3,4}`` nuclear classes with ``5`` as background (no ``0``) ->
+    foreground ``[1,2,3,4]``. Binary tasks return ``None``.
+    """
+    if seg_classes == 1:
+        return None
+    if dataset == "pannuke":
+        return [1, 2, 3, 4]
+    if dataset == "panda":
+        return [1]
+    return [c for c in range(seg_classes) if c != 0]
+
+
+def _grad_probe_stats(g_cls, g_seg) -> dict:
+    """Cosine similarity and L2 norms of two per-parameter gradient tuples.
+
+    Computes the dot product, norms and cosine in float32 (CPU) from the
+    unscaled task gradients with respect to the shared encoder. Returns a dict
+    ``{"cos_sim", "norm_cls", "norm_seg"}``; cosine is 0.0 when either norm is
+    zero (undefined direction).
+    """
+    from src.models import _flatten_grads
+
+    f_cls = _flatten_grads(None, g_cls)
+    f_seg = _flatten_grads(None, g_seg)
+    n_cls = float(f_cls.norm())
+    n_seg = float(f_seg.norm())
+    dot = float((f_cls * f_seg).sum())
+    cos = dot / (n_cls * n_seg) if (n_cls > 0.0 and n_seg > 0.0) else 0.0
+    return {"cos_sim": cos, "norm_cls": n_cls, "norm_seg": n_seg}
+
+
+# ---------------------------------------------------------------------------
+# Journal-v2 campaign artifacts
+# ---------------------------------------------------------------------------
+
+def _campaign_paths(campaign_dir: Path, run_id: str, fold_idx: int | None) -> tuple[Path, Path]:
+    """Return ``(fold_dir, run_dir)`` for the campaign artifact layout
+    ``<campaign_dir>/<run_id>/fold_<k>/`` and ``<campaign_dir>/<run_id>/``."""
+    run_dir = campaign_dir / run_id
+    if fold_idx is None:
+        return run_dir, run_dir
+    return run_dir / f"fold_{fold_idx}", run_dir
+
+
+def _write_test_preds_npz(path: Path, info: dict) -> Path:
+    """Persist a single evaluation's per-sample predictions to ``*.npz``."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    torch.save(
+        {
+            "y_true": np.asarray(info.get("y_true", []), dtype=np.int64),
+            "y_pred": np.asarray(info.get("y_pred", []), dtype=np.int64),
+            "y_prob": np.asarray(info.get("y_prob", []), dtype=np.float32),
+            "per_sample_dice_all1": np.asarray(info.get("per_sample_dice_all1", []), dtype=np.float32),
+            "per_sample_dice_all0": np.asarray(info.get("per_sample_dice_all0", []), dtype=np.float32),
+            "per_sample_dice_fg": np.asarray(info.get("per_sample_dice_fg", []), dtype=np.float32),
+            "empty_gt": np.asarray(info.get("empty_gt", []), dtype=bool),
+            "empty_pred": np.asarray(info.get("empty_pred", []), dtype=bool),
+            "case_ids": np.asarray(info.get("case_ids", []), dtype=object),
+            "groups": np.asarray(info.get("groups", []), dtype=object),
+        },
+        path,
+    )
+    return path
+
+
+def _compute_test_disaggregated(
+    info: dict,
+    seg_classes: int,
+    fg_classes: list[int] | None,
+) -> dict:
+    """Build the disaggregated-Dice test summary from per-sample predictions."""
+    from src.metrics import compute_disaggregated_dice, compute_classification_metrics
+
+    n = len(info.get("y_true", []))
+    if n == 0:
+        return {}
+
+    y_true = np.asarray(info["y_true"], dtype=np.int64)
+    y_pred = np.asarray(info["y_pred"], dtype=np.int64)
+    y_prob = np.asarray(info["y_prob"], dtype=np.float32)
+
+    def _m(x):
+        x = np.asarray(x)
+        return x
+
+    empty_gt = _m(info.get("empty_gt"))
+    empty_pred = _m(info.get("empty_pred"))
+    dice_all1 = _m(info.get("per_sample_dice_all1"))
+    dice_all0 = _m(info.get("per_sample_dice_all0"))
+    dice_fg = _m(info.get("per_sample_dice_fg"))
+
+    num_classes = int(y_prob.shape[1]) if y_prob.ndim == 2 else 2
+    cls = compute_classification_metrics(y_true, y_pred, num_classes, ordinal=True)
+
+    if seg_classes == 1:
+        tgt = (1.0 - empty_gt).astype(np.float32)
+        tgt = tgt.reshape((n, 1, 1, 1)) if n else tgt
+        # The stored dice already encodes per-sample values; recompute rho/q from
+        # the empty flags so the disaggregated identity holds.
+        tgt_full = np.repeat((1.0 - empty_gt).astype(np.float32)[:, None, None], 1, axis=0)
+        binary = compute_disaggregated_dice(
+            np.repeat((1.0 - empty_pred).astype(np.float32)[:, None, None], 1, axis=0),
+            tgt_full, seg_classes=1,
+        )
+        disagg = {
+            "dice_all_empty1": float(dice_all1.mean()) if len(dice_all1) else None,
+            "dice_all_empty0": float(dice_all0.mean()) if len(dice_all0) else None,
+            "empty_gt_frac": float(empty_gt.mean()) if n else None,
+            "n_empty_gt": int(empty_gt.sum()) if n else 0,
+        }
+    else:
+        disagg = {
+            "dice_fg_present": float(dice_fg.mean()) if len(dice_fg) else None,
+            "empty_fg_gt_frac": float(empty_gt.mean()) if n else None,
+        }
+
+    return {
+        "n_test": n,
+        "classification": cls,
+        "disaggregated": disagg,
+    }
+
+
+def _write_fold_artifacts(
+    fold_dir: Path,
+    dataset: str,
+    encoder: str,
+    fold_idx: int,
+    args,
+    meta: dict,
+    test_metrics: dict,
+    epoch_log_file: Path,
+    grad_log_file: Path,
+) -> Path:
+    """Write the complete per-fold artifact set into ``fold_dir``."""
+    fold_dir.mkdir(parents=True, exist_ok=True)
+
+    fold_metrics = {
+        "dataset": dataset,
+        "encoder": encoder,
+        "fold": int(fold_idx),
+        "status": "completed",
+        "task_mode": getattr(args, "task_mode", "joint"),
+        "seg_loss": getattr(args, "seg_loss", "default"),
+        "grad_method": getattr(args, "grad_method", "static"),
+        "eval_protocol": getattr(args, "eval_protocol", "legacy"),
+        "lambda_seg": getattr(args, "lambda_seg", 5.0),
+        "lambda_cls": getattr(args, "lambda_cls", 1.0),
+        "img_size": getattr(args, "img_size", None) or meta["img_size"],
+        "batch_size": getattr(args, "batch_size", 32),
+        "grad_accum": getattr(args, "grad_accum", 1),
+        "seed": getattr(args, "seed", 42),
+        "deterministic": bool(getattr(args, "deterministic", False)),
+        "final_val_acc": test_metrics.get("final_val_acc"),
+        "final_val_dice": test_metrics.get("final_val_dice"),
+        "best_monitor": test_metrics.get("best_monitor"),
+        "test": test_metrics.get("test"),
+    }
+    atomic_json_write(fold_dir / "fold_metrics.json", fold_metrics)
+
+    # Copy the per-run epoch / grad logs into the fold dir.
+    for src, dst in ((epoch_log_file, "epoch_log.jsonl"), (grad_log_file, "grad_log.jsonl")):
+        if src is not None and Path(src).exists():
+            shutil.copy2(src, fold_dir / dst)
+    return fold_dir
+
+
+def _write_run_summary(
+    run_dir: Path,
+    run_id: str,
+    dataset: str,
+    encoder: str,
+    fold_results: list[dict],
+    args,
+    k_folds: int,
+) -> Path:
+    """Write ``<campaign_dir>/<run_id>/summary.json`` once all folds complete."""
+    run_dir.mkdir(parents=True, exist_ok=True)
+    per_fold = []
+    for r in fold_results:
+        per_fold.append(
+            {
+                "fold": r.get("fold"),
+                "status": r.get("status"),
+                "final_val_acc": r.get("final_val_acc"),
+                "final_val_dice": r.get("final_val_dice"),
+                "test": r.get("test"),
+            }
+        )
+    summary = {
+        "run_id": run_id,
+        "dataset": dataset,
+        "encoder": encoder,
+        "k_folds": k_folds,
+        "completed_folds": len(fold_results),
+        "partial": len(fold_results) < k_folds,
+        "args": {
+            "task_mode": getattr(args, "task_mode", "joint"),
+            "seg_loss": getattr(args, "seg_loss", "default"),
+            "grad_method": getattr(args, "grad_method", "static"),
+            "eval_protocol": getattr(args, "eval_protocol", "legacy"),
+            "lambda_seg": getattr(args, "lambda_seg", 5.0),
+            "lambda_cls": getattr(args, "lambda_cls", 1.0),
+            "batch_size": getattr(args, "batch_size", 32),
+            "grad_accum": getattr(args, "grad_accum", 1),
+            "seed": getattr(args, "seed", 42),
+            "deterministic": bool(getattr(args, "deterministic", False)),
+            "save_best_pt": bool(getattr(args, "save_best_pt", False)),
+        },
+        "folds": per_fold,
+    }
+    atomic_json_write(run_dir / "summary.json", summary)
+    return run_dir / "summary.json"
 
 
 class NonFiniteMetricsError(RuntimeError):
@@ -282,6 +676,14 @@ def _run_epoch(
     canonical_optimizer: optim.Optimizer | None = None,
     canonical_alpha: float = 1.5,
     canonical_state: dict | None = None,
+    # Journal-v2 extensions -------------------------------------------------
+    task_mode: str = "joint",
+    grad_method: str = "static",
+    grad_probe_step_indices: set | None = None,
+    grad_probe_record: list | None = None,
+    collect_per_sample_detail: bool = False,
+    fg_classes: list | None = None,
+    groups_for_detail: list | np.ndarray | None = None,
 ):
     """Run one training or validation epoch.
 
@@ -294,6 +696,29 @@ def _run_epoch(
         lr: Current learning rate (for non-finite diagnosis).
         compile_active: Whether torch.compile is active (for diagnosis).
         epoch: 1-based epoch number (for non-finite diagnosis).
+        task_mode: ``"joint"`` (default) backprops both task losses;
+            ``"cls_only"`` backprops ONLY ``L_cls`` (decoder gradients do not
+            flow into the shared encoder); ``"seg_only"`` backprops ONLY ``L_seg``
+            (cls-head gradients do not flow into the shared encoder). The model
+            is always fully forwarded so both heads stay warm; only the
+            backward graph differs.
+        grad_method: Gradient-interference method for the SHARED encoder.
+            ``"static"`` (default): combined weighted loss, single backward.
+            ``"pcgrad"``: PCGrad (Yu et al. 2020) projection of the two
+            per-task weighted gradients (lambda_seg=5, lambda_cls=1, same as
+            static) onto each other's normal plane when they conflict
+            (dot < 0).
+            ``"gradnorm_param"`` / ``"gradnorm_canon"``: delegate to the
+            ``gradnorm`` / ``canonical_weights`` mechanisms (same as phase
+            config).
+        grad_probe_step_indices: Set of batch indices (this epoch) at which to
+            compute the unscaled shared-encoder task-gradient telemetry
+            (cosine similarity, norms) into ``grad_probe_record``.
+        grad_probe_record: Mutable list; appended with per-probe dicts
+            ``{step, cos_sim, norm_cls, norm_seg, w_seg, w_cls}``.
+        collect_per_sample_detail: When True (and not train) collect the
+            extended per-sample detail (y_true/y_pred/y_prob, dice all1/all0/fg,
+            empty flags, groups) needed for the campaign ``test_preds.npz``.
 
     Returns:
         (mean_loss, accuracy, mean_dice, per_sample_info) where
@@ -324,9 +749,18 @@ def _run_epoch(
     sample_offset = 0
     use_amp = device == "cuda"
     shared_params = []
+    base_model = model._orig_mod if hasattr(model, "_orig_mod") else model
     if train:
-        base_model = model._orig_mod if hasattr(model, "_orig_mod") else model
         shared_params = [p for p in base_model.unet.encoder.parameters() if p.requires_grad]
+
+    # Per-sample detail (journal-v2 test_preds.npz) accumulators.
+    ps_y_true: list[int] = []
+    ps_y_pred: list[int] = []
+    ps_y_prob: list = []
+    ps_dice_all1: list[float] = []
+    ps_dice_all0: list[float] = []
+    ps_dice_fg: list[float] = []
+    ps_groups: list = []
 
     with torch.set_grad_enabled(train):
         for batch_idx, (images, masks, labels) in enumerate(loader):
@@ -378,19 +812,41 @@ def _run_epoch(
                 seg_loss = seg_criterion(seg_out, masks)
                 cls_loss = cls_criterion(cls_out, labels)
 
-                if static_weights:
-                    loss = lambda_seg * seg_loss + lambda_cls * cls_loss
-                elif gradnorm is not None:
-                    w = gradnorm.weights()
-                    loss = w[0].detach() * seg_loss + w[1].detach() * cls_loss
-                elif canonical_weights is not None:
-                    # Canonical GradNorm: the combined loss uses DETACHED raw
-                    # task weights so the model receives NO L_grad gradient
-                    # (only the dedicated optimizer_weights updates the weights).
-                    w = canonical_weights.detach()
-                    loss = w[0] * seg_loss + w[1] * cls_loss
-                else:
-                    loss = seg_loss + cls_loss
+                # Journal-v2: per-task WEIGHTED losses used by pcgrad / probes.
+                # PCGrad keeps lambda_seg=5.0 / lambda_cls=1.0 (same as static)
+                # so the projection is isolated strictly from weight changes.
+                loss_seg_w = lambda_seg * seg_loss
+                loss_cls_w = lambda_cls * cls_loss
+
+                if task_mode == "cls_only":
+                    # Optimize ONLY L_cls: the classification head + shared
+                    # encoder receive gradients; the decoder (seg-only path) does
+                    # NOT, because we never backprop the segmentation loss.
+                    loss = cls_loss
+                    _active_seg = False
+                    _active_cls = True
+                elif task_mode == "seg_only":
+                    # Optimize ONLY L_seg: the decoder + shared encoder receive
+                    # gradients; the classification head does NOT.
+                    loss = seg_loss
+                    _active_seg = True
+                    _active_cls = False
+                else:  # joint
+                    if static_weights:
+                        loss = loss_seg_w + loss_cls_w
+                    elif gradnorm is not None:
+                        w = gradnorm.weights()
+                        loss = w[0].detach() * seg_loss + w[1].detach() * cls_loss
+                    elif canonical_weights is not None:
+                        # Canonical GradNorm: the combined loss uses DETACHED raw
+                        # task weights so the model receives NO L_grad gradient
+                        # (only the dedicated optimizer_weights updates the weights).
+                        w = canonical_weights.detach()
+                        loss = w[0] * seg_loss + w[1] * cls_loss
+                    else:
+                        loss = seg_loss + cls_loss
+                    _active_seg = True
+                    _active_cls = True
 
             # Zero-silent-fallback: a non-finite batch loss is FATAL (never a
             # soft skip). Capture the FIRST non-finite batch with full diagnosis
@@ -524,103 +980,233 @@ def _run_epoch(
                     )
                     canonical_optimizer.zero_grad(set_to_none=True)
 
-                optimizer.zero_grad(set_to_none=True)
-                scaler.scale(loss).backward(retain_graph=gradnorm is not None and not static_weights)
-                if gradnorm_loss is not None:
-                    scaler.scale(gradnorm_loss).backward()
-                clip_params = list(model.parameters())
-                if gradnorm is not None and not static_weights:
-                    clip_params += list(gradnorm.parameters())
-                # PROTOCOL: global grad-norm clip (documented in config + run
-                # summary + paper §4.1). ``clip_grad_norm_`` returns the
-                # PRE-clip total norm, so a value > GRAD_CLIP_MAX_NORM means the
-                # clip actually engaged this step. Log it loudly (throttled) so
-                # an exploding batch is visible in the run log, not just in the
-                # post-hoc NaN diagnosis. Clipping bounds the per-step update so
-                # a single 1e5+ norm cannot push the shared encoder into a
-                # near-overflow regime; it does NOT suppress a genuine NaN (a
-                # non-finite forward loss is still FATAL above).
-                #
-                # AMP ordering: scale -> backward -> UNSCALE -> clip -> step.
-                # ``clip_grad_norm_`` must run on the TRUE (unscaled) grads;
-                # clipping the 65536x-scaled grads would make the effective
-                # clip max_norm/65536 per step. Guard for the no-AMP path
-                # (scaler is None / disabled) where grads are already unscaled.
-                if scaler is not None:
-                    scaler.unscale_(optimizer)
-                last_grad_norm = float(
-                    torch.nn.utils.clip_grad_norm_(
-                        clip_params, max_norm=GRAD_CLIP_MAX_NORM
-                    ).item()
-                )
-                # Zero-silent-fallback, bounded-skip variant: occasional
-                # non-finite GRADIENTS are expected under mixed precision —
-                # Micikevicius et al. 2018 skip the update on overflow, and the
-                # PyTorch GradScaler default skips the step when inf/NaN grads
-                # are found. Such a batch is skipped LOUDLY (counted, logged,
-                # excluded from epoch metrics, stamped into the summary) and is
-                # FATAL only past GRAD_SKIP_MAX_PER_FOLD — a genuine divergence
-                # blows the cap within a few batches and aborts exactly as the
-                # old unconditional gate did. Non-finite LOSSES remain
-                # unconditionally FATAL (check above).
-                if any(
-                    p.grad is not None and not torch.isfinite(p.grad).all()
-                    for p in clip_params
+                # --- Journal-v2 gradient-interference telemetry (probes) ---
+                # 20 evenly spaced steps/epoch: unscaled shared-encoder task
+                # gradients -> cosine similarity + norms. Autocast here is
+                # bf16 (NOT loss-scaled: GradScaler is disabled on this stack),
+                # so ``autograd.grad`` on the float32-unscaled losses yields the
+                # true gradients directly (no double-scaling).
+                if (
+                    grad_probe_step_indices is not None
+                    and batch_idx in grad_probe_step_indices
+                    and grad_probe_record is not None
                 ):
-                    nonfinite_grad_skips += 1
-                    if skip_counter is not None:
-                        skip_counter[0] += 1
-                        fold_skips = skip_counter[0]
-                    else:  # defensive: callers without a counter
-                        fold_skips = nonfinite_grad_skips
-                    if fold_skips > GRAD_SKIP_MAX_PER_FOLD:
-                        raise NonFiniteMetricsError(
-                            phase="train",
-                            epoch=epoch,
-                            diagnosis=_build_nan_diagnosis(
+                    _pg_cls = torch.autograd.grad(
+                        loss_cls_w, shared_params,
+                        retain_graph=True, allow_unused=True,
+                    )
+                    _pg_seg = torch.autograd.grad(
+                        loss_seg_w, shared_params,
+                        retain_graph=True, allow_unused=True,
+                    )
+                    _pstats = _grad_probe_stats(list(_pg_cls), list(_pg_seg))
+                    grad_probe_record.append({
+                        "step": int(batch_idx),
+                        "cos_sim": float(_pstats["cos_sim"]),
+                        "norm_cls": float(_pstats["norm_cls"]),
+                        "norm_seg": float(_pstats["norm_seg"]),
+                        "w_seg": float(lambda_seg),
+                        "w_cls": float(lambda_cls),
+                    })
+
+                if grad_method == "pcgrad" and task_mode == "joint":
+                    # Exact PCGrad (Yu et al. 2020) for the two weighted
+                    # objectives (lambda_seg=5.0 / lambda_cls=1.0, same as
+                    # static, so the projection is isolated from weight changes).
+                    _pg_cls = torch.autograd.grad(
+                        loss_cls_w, shared_params,
+                        retain_graph=True, allow_unused=True,
+                    )
+                    _pg_seg = torch.autograd.grad(
+                        loss_seg_w, shared_params,
+                        retain_graph=True, allow_unused=True,
+                    )
+                    # Unscale: bf16 autocast (scale=1.0) -> cast to float32 to
+                    # avoid any bf16 underflow in the projection arithmetic.
+                    _pg_cls = [None if g is None else g.detach().float() for g in _pg_cls]
+                    _pg_seg = [None if g is None else g.detach().float() for g in _pg_seg]
+                    _g_cls_p, _g_seg_p = pcgrad_project(shared_params, _pg_cls, _pg_seg)
+
+                    decoder_params = [
+                        p for n, p in base_model.named_parameters()
+                        if n.startswith("unet.decoder.") or n.startswith("unet.segmentation_head.")
+                    ]
+                    head_params = [p for p in base_model.cls_head.parameters()]
+
+                    # Segmentation path (decoder + seg head): L_seg gradient only.
+                    _d_grads = torch.autograd.grad(
+                        loss_seg_w, decoder_params, retain_graph=True, allow_unused=True
+                    )
+                    for p, g in zip(decoder_params, _d_grads):
+                        if g is not None:
+                            p.grad = g.detach().float()
+                    # Classification path (cls head): L_cls gradient only.
+                    _h_grads = torch.autograd.grad(
+                        loss_cls_w, head_params, retain_graph=True, allow_unused=True
+                    )
+                    for p, g in zip(head_params, _h_grads):
+                        if g is not None:
+                            p.grad = g.detach().float()
+                    # Shared encoder: projected (conflict-removed) sum.
+                    for p, gc, gs in zip(shared_params, _g_cls_p, _g_seg_p):
+                        if gc is None and gs is None:
+                            continue
+                        acc = (gc.float() if gc is not None else 0.0) + (
+                            gs.float() if gs is not None else 0.0
+                        )
+                        p.grad = acc
+
+                    clip_params = list(model.parameters())
+                    if scaler is not None:
+                        scaler.unscale_(optimizer)  # no-op when disabled (bf16)
+                    last_grad_norm = float(
+                        torch.nn.utils.clip_grad_norm_(
+                            clip_params, max_norm=GRAD_CLIP_MAX_NORM
+                        ).item()
+                    )
+                    if any(
+                        p.grad is not None and not torch.isfinite(p.grad).all()
+                        for p in clip_params
+                    ):
+                        nonfinite_grad_skips += 1
+                        if skip_counter is not None:
+                            skip_counter[0] += 1
+                            fold_skips = skip_counter[0]
+                        else:
+                            fold_skips = nonfinite_grad_skips
+                        if fold_skips > GRAD_SKIP_MAX_PER_FOLD:
+                            raise NonFiniteMetricsError(
                                 phase="train",
                                 epoch=epoch,
-                                batch_idx=batch_idx,
-                                raw_batch_loss=loss,
-                                lr=lr,
-                                scaler=scaler,
-                                grad_norm=last_grad_norm,
-                                images=images,
-                                masks=masks,
-                                batch_size=int(images.size(0)),
-                                compile_active=compile_active,
-                            ),
+                                diagnosis=_build_nan_diagnosis(
+                                    phase="train",
+                                    epoch=epoch,
+                                    batch_idx=batch_idx,
+                                    raw_batch_loss=loss,
+                                    lr=lr,
+                                    scaler=scaler,
+                                    grad_norm=last_grad_norm,
+                                    images=images,
+                                    masks=masks,
+                                    batch_size=int(images.size(0)),
+                                    compile_active=compile_active,
+                                ),
+                            )
+                        logger.warning(
+                            "[%s] epoch %d batch %d (pcgrad): non-finite gradient(s) "
+                            "-> batch skipped (skip %d/%d)",
+                            run_label, epoch, batch_idx, fold_skips, GRAD_SKIP_MAX_PER_FOLD,
                         )
-                    logger.warning(
-                        "[%s] epoch %d batch %d: non-finite gradient(s) after "
-                        "clip -> batch skipped, no update applied (skip "
-                        "%d/%d; a non-finite loss would still be FATAL)",
-                        run_label, epoch, batch_idx,
-                        fold_skips, GRAD_SKIP_MAX_PER_FOLD,
-                    )
-                    # Drop the poisoned grads so nothing leaks into the next
-                    # accumulation, then hand the overflow to the GradScaler's
-                    # own path: scaler.update() reads the inf found_inf that
-                    # unscale_ recorded, shrinks the loss scale (dynamic loss
-                    # scaling), and RESETS the per-optimizer unscale/step state
-                    # machine. Without it the state stays UNSCALED and the next
-                    # batch's scaler.unscale_() raises "already been called
-                    # since the last update()" (killed run 11 attempt 1).
-                    optimizer.zero_grad(set_to_none=True)
+                        for p in clip_params:
+                            if p.grad is not None:
+                                p.grad = None
+                        scaler.update()
+                        continue
+                    if last_grad_norm > GRAD_CLIP_MAX_NORM:
+                        clip_engaged += 1
+                    clip_max_norm = max(clip_max_norm, last_grad_norm)
+                    clip_sum_norm += last_grad_norm
+                    scaler.step(optimizer)
                     scaler.update()
-                    continue
-                # Throttled clip telemetry (the PROTOCOL note above promises a
-                # throttle): accumulate instead of a per-batch firehose; the
-                # per-epoch aggregate is emitted after the batch loop and only
-                # a far-above-threshold max stays loud.
-                if last_grad_norm > GRAD_CLIP_MAX_NORM:
-                    clip_engaged += 1
-                clip_max_norm = max(clip_max_norm, last_grad_norm)
-                clip_sum_norm += last_grad_norm
-                scaler.step(optimizer)
-                scaler.update()
-                if gradnorm is not None and not static_weights:
-                    gradnorm.normalize_()
+                else:
+                    # Default path: static / cls_only / seg_only / GradNorm.
+                    optimizer.zero_grad(set_to_none=True)
+                    scaler.scale(loss).backward(retain_graph=gradnorm is not None and not static_weights)
+                    if gradnorm_loss is not None:
+                        scaler.scale(gradnorm_loss).backward()
+                    clip_params = list(model.parameters())
+                    if gradnorm is not None and not static_weights:
+                        clip_params += list(gradnorm.parameters())
+                    # PROTOCOL: global grad-norm clip (documented in config + run
+                    # summary + paper §4.1). ``clip_grad_norm_`` returns the
+                    # PRE-clip total norm, so a value > GRAD_CLIP_MAX_NORM means the
+                    # clip actually engaged this step. Log it loudly (throttled) so
+                    # an exploding batch is visible in the run log, not just in the
+                    # post-hoc NaN diagnosis. Clipping bounds the per-step update so
+                    # a single 1e5+ norm cannot push the shared encoder into a
+                    # near-overflow regime; it does NOT suppress a genuine NaN (a
+                    # non-finite forward loss is still FATAL above).
+                    #
+                    # AMP ordering: scale -> backward -> UNSCALE -> clip -> step.
+                    # ``clip_grad_norm_`` must run on the TRUE (unscaled) grads;
+                    # clipping the 65536x-scaled grads would make the effective
+                    # clip max_norm/65536 per step. Guard for the no-AMP path
+                    # (scaler is None / disabled) where grads are already unscaled.
+                    if scaler is not None:
+                        scaler.unscale_(optimizer)
+                    last_grad_norm = float(
+                        torch.nn.utils.clip_grad_norm_(
+                            clip_params, max_norm=GRAD_CLIP_MAX_NORM
+                        ).item()
+                    )
+                    # Zero-silent-fallback, bounded-skip variant: occasional
+                    # non-finite GRADIENTS are expected under mixed precision —
+                    # Micikevicius et al. 2018 skip the update on overflow, and the
+                    # PyTorch GradScaler default skips the step when inf/NaN grads
+                    # are found. Such a batch is skipped LOUDLY (counted, logged,
+                    # excluded from epoch metrics, stamped into the summary) and is
+                    # FATAL only past GRAD_SKIP_MAX_PER_FOLD — a genuine divergence
+                    # blows the cap within a few batches and aborts exactly as the
+                    # old unconditional gate did. Non-finite LOSSES remain
+                    # unconditionally FATAL (check above).
+                    if any(
+                        p.grad is not None and not torch.isfinite(p.grad).all()
+                        for p in clip_params
+                    ):
+                        nonfinite_grad_skips += 1
+                        if skip_counter is not None:
+                            skip_counter[0] += 1
+                            fold_skips = skip_counter[0]
+                        else:  # defensive: callers without a counter
+                            fold_skips = nonfinite_grad_skips
+                        if fold_skips > GRAD_SKIP_MAX_PER_FOLD:
+                            raise NonFiniteMetricsError(
+                                phase="train",
+                                epoch=epoch,
+                                diagnosis=_build_nan_diagnosis(
+                                    phase="train",
+                                    epoch=epoch,
+                                    batch_idx=batch_idx,
+                                    raw_batch_loss=loss,
+                                    lr=lr,
+                                    scaler=scaler,
+                                    grad_norm=last_grad_norm,
+                                    images=images,
+                                    masks=masks,
+                                    batch_size=int(images.size(0)),
+                                    compile_active=compile_active,
+                                ),
+                            )
+                        logger.warning(
+                            "[%s] epoch %d batch %d: non-finite gradient(s) after "
+                            "clip -> batch skipped, no update applied (skip "
+                            "%d/%d; a non-finite loss would still be FATAL)",
+                            run_label, epoch, batch_idx,
+                            fold_skips, GRAD_SKIP_MAX_PER_FOLD,
+                        )
+                        # Drop the poisoned grads so nothing leaks into the next
+                        # accumulation, then hand the overflow to the GradScaler's
+                        # own path: scaler.update() reads the inf found_inf that
+                        # unscale_ recorded, shrinks the loss scale (dynamic loss
+                        # scaling), and RESETS the per-optimizer unscale/step state
+                        # machine. Without it the state stays UNSCALED and the next
+                        # batch's scaler.unscale_() raises "already been called
+                        # since the last update()" (killed run 11 attempt 1).
+                        optimizer.zero_grad(set_to_none=True)
+                        scaler.update()
+                        continue
+                    # Throttled clip telemetry (the PROTOCOL note above promises a
+                    # throttle): accumulate instead of a per-batch firehose; the
+                    # per-epoch aggregate is emitted after the batch loop and only
+                    # a far-above-threshold max stays loud.
+                    if last_grad_norm > GRAD_CLIP_MAX_NORM:
+                        clip_engaged += 1
+                    clip_max_norm = max(clip_max_norm, last_grad_norm)
+                    clip_sum_norm += last_grad_norm
+                    scaler.step(optimizer)
+                    scaler.update()
+                    if gradnorm is not None and not static_weights:
+                        gradnorm.normalize_()
 
                 # Canonical GradNorm (Chen et al. 2018): DEDICATED
                 # optimizer_weights step, DEFERRED to after the model's
@@ -667,6 +1253,54 @@ def _run_epoch(
                 per_sample_empty_gt.extend(bool(x) for x in (gt_sums == 0).tolist())
                 per_sample_labels.extend(int(x) for x in labels.detach().cpu().tolist())
                 sample_offset += int(labels.size(0))
+
+            # Journal-v2 extended per-sample detail for test_preds.npz.
+            if collect_per_sample_detail and not train:
+                b = int(labels.size(0))
+                prob = torch.softmax(cls_out.detach().float(), dim=1)
+                pred_lab = cls_out.detach().argmax(dim=1)
+                for j in range(b):
+                    ps_y_true.append(int(labels[j].item()))
+                    ps_y_pred.append(int(pred_lab[j].item()))
+                    ps_y_prob.append(prob[j].cpu().numpy().astype(np.float32))
+                if seg_classes == 1:
+                    _t = masks.detach().float()
+                    _pb = (torch.sigmoid(seg_out.detach()) > 0.5).float()
+                    _d_all1 = dice_coefficient_per_sample(seg_out.detach(), masks.detach(), 1, empty_score=1.0)
+                    _d_all0 = dice_coefficient_per_sample(seg_out.detach(), masks.detach(), 1, empty_score=0.0)
+                    ps_dice_all1.extend(float(x) for x in _d_all1.tolist())
+                    ps_dice_all0.extend(float(x) for x in _d_all0.tolist())
+                    # per-sample foreground dice (positive slices only)
+                    for j in range(b):
+                        if (masks.detach().sum(dim=(1, 2, 3))[j] == 0).item():
+                            ps_dice_fg.append(float("nan"))
+                        else:
+                            d = float(
+                                (2.0 * (_pb[j] * _t[j]).sum()) /
+                                (_pb[j].sum() + _t[j].sum() + 1e-9)
+                            )
+                            ps_dice_fg.append(d)
+                else:
+                    _d_all1 = dice_coefficient_per_sample(seg_out.detach(), masks.detach(), seg_classes, empty_score=1.0)
+                    _d_all0 = dice_coefficient_per_sample(seg_out.detach(), masks.detach(), seg_classes, empty_score=0.0)
+                    ps_dice_all1.extend(float(x) for x in _d_all1.tolist())
+                    ps_dice_all0.extend(float(x) for x in _d_all0.tolist())
+                    pred_lab2 = torch.argmax(seg_out.detach(), dim=1)
+                    for j in range(b):
+                        present = [c for c in (fg_classes if fg_classes is not None else range(1, seg_classes))
+                                   if bool((masks.detach()[j] == c).any())]
+                        if not present:
+                            ps_dice_fg.append(float("nan"))
+                        else:
+                            vals = []
+                            for c in present:
+                                p = (pred_lab2[j] == c).float()
+                                t = (masks.detach()[j] == c).float()
+                                u = p.sum() + t.sum()
+                                vals.append(float((2.0 * (p * t).sum()) / (u + 1e-9)) if u > 0 else 0.0)
+                            ps_dice_fg.append(sum(vals) / len(vals))
+                    if groups_for_detail is not None:
+                        ps_groups.extend(list(groups_for_detail[sample_offset - b: sample_offset]))
 
     if train:
         logger.info(
@@ -761,14 +1395,23 @@ def _run_epoch(
         )
 
     per_sample_info = None
-    if collect_per_sample and not train:
-        per_sample_info = {
-            "case_ids": list(case_ids) if case_ids is not None else [str(i) for i in range(len(per_sample_dice))],
+    if (collect_per_sample or collect_per_sample_detail) and not train:
+        base = {
+            "case_ids": list(case_ids) if case_ids is not None else [str(i) for i in range(len(per_sample_labels) or (len(ps_y_true) or 1))],
             "dice": per_sample_dice,
             "empty_pred": per_sample_empty_pred,
             "empty_gt": per_sample_empty_gt,
             "labels": per_sample_labels,
         }
+        if collect_per_sample_detail:
+            base["y_true"] = ps_y_true
+            base["y_pred"] = ps_y_pred
+            base["y_prob"] = ps_y_prob
+            base["per_sample_dice_all1"] = ps_dice_all1
+            base["per_sample_dice_all0"] = ps_dice_all0
+            base["per_sample_dice_fg"] = ps_dice_fg
+            base["groups"] = ps_groups
+        per_sample_info = base
 
     return mean_loss, mean_acc, mean_dice, per_sample_info
 
@@ -1674,6 +2317,431 @@ def train_single_run(
                     logger.warning("CUDA cache cleanup skipped: %s", ex)
 
     raise RuntimeError(f"Failed to train {dataset} x {encoder}: minimum batch size exhausted")
+
+
+# ---------------------------------------------------------------------------
+# Journal-v2 campaign2 controlled experiment: single-fold inner_val_outer_test
+# ---------------------------------------------------------------------------
+
+def train_campaign2_fold(
+    dataset: str,
+    encoder: str,
+    bundle: dict,
+    meta: dict,
+    args,
+    device: str,
+    fold_idx: int,
+    outer_train_idx: np.ndarray,
+    outer_test_idx: np.ndarray,
+    k_folds: int = 5,
+    seed: int = 42,
+    skip_connections: bool = False,
+    smoke_test: bool = False,
+    run_id: str | None = None,
+    campaign_dir: Path | None = None,
+    fold_artifact_dir: Path | None = None,
+    run_config: dict | None = None,
+) -> dict:
+    """Train one fold of the journal-v2 *inner-val / outer-test* protocol.
+
+    Splitting
+        The supplied outer ``outer_train_idx`` is deterministically split 90/10
+        into ``inner_train`` / ``inner_val`` via :func:`make_inner_val_split`
+        (``GroupShuffleSplit`` on TCGA patient groups; seeded
+        ``StratifiedShuffleSplit`` on the class label for PANDA/SIIM/PanNuke).
+        Zero-leakage between inner-train / inner-val (sample + group IDs) AND
+        between either and ``outer_test`` is asserted.
+
+    Training
+        Trains on ``inner_train``. Early stopping + ``best.pt`` selection
+        strictly on the ``inner_val`` loss of the ACTIVE objective:
+
+        * ``task_mode == "joint"``     -> monitor combined loss
+          ``lambda_seg * L_seg + lambda_cls * L_cls`` (== ``_run_epoch`` mean
+          loss under ``static_weights=True``).
+        * ``task_mode == "cls_only"``  -> monitor ``L_cls`` (val cls_loss).
+        * ``task_mode == "seg_only"``  -> monitor ``L_seg`` (val seg_loss).
+
+        The same model instantiation / encoder / splits / augmentations /
+        epochs / LR as the joint baseline keeps comparisons strictly matched.
+
+    Gradient interference
+        * ``grad_method == "pcgrad"`` (with ``task_mode == "joint"``) applies
+          exact PCGrad projection (Yu et al. 2020) to the two weighted task
+          objectives ``lambda_seg * L_seg`` / ``lambda_cls * L_cls`` (the same
+          5.0 / 1.0 as ``static`` — isolating the projection from weight
+          changes) on the shared encoder only.
+        * Every joint run additionally probes the unscaled shared-encoder
+          task gradients at 20 evenly spaced steps/epoch and appends a
+          per-probe record to ``grad_probe_record`` (consumed below to write
+          ``grad_log.jsonl``).
+
+    Artifacts
+        ``<campaign_dir>/<run_id>/fold_<k>/`` gets:
+          * ``fold_metrics.json``       (per-fold summary)
+          * ``test_preds.npz``          (y_true / y_pred / y_prob /
+            per_sample_dice_all1 / per_sample_dice_all0 / per_sample_dice_fg /
+            empty_gt / empty_pred / case_ids / groups)
+          * ``epoch_log.jsonl``         (per-epoch monitor / tr / val metrics)
+          * ``grad_log.jsonl``          (per-epoch gradient-interference summary
+            for ``task_mode == "joint"``)
+          * ``run_config.json``         (full CLI / protocol snapshot)
+
+        ``best.pt`` is kept ONLY when ``args.save_best_pt`` is True; otherwise
+        it is removed after the one-shot outer-test evaluation.
+    """
+    import numpy as np
+
+    # Deterministic seeding (idempotent; main.py also sets seeds).
+    if getattr(args, "deterministic", False):
+        rng = np.random.default_rng(seed)
+        torch.manual_seed(seed)
+        np.random.seed(seed)
+        if device == "cuda" and torch.cuda.is_available():
+            torch.cuda.manual_seed_all(seed)
+
+    images = bundle["images"]
+    masks = bundle["masks"]
+    labels = bundle["labels"]
+    groups = bundle["groups"]
+
+    # ---- inner train/val split (zero-leakage with outer_test) ----
+    inner_train_idx, inner_val_idx = make_inner_val_split(
+        train_idx=outer_train_idx,
+        labels=labels,
+        groups=groups,
+        seed=seed,
+        fold_idx=fold_idx,
+        grouping=meta.get("grouping"),
+        val_frac=0.1,
+    )
+    # Zero-leakage vs outer_test (sample IDs and group IDs).
+    tr_ids = set(int(i) for i in inner_train_idx)
+    va_ids = set(int(i) for i in inner_val_idx)
+    te_ids = set(int(i) for i in outer_test_idx)
+    assert tr_ids.isdisjoint(va_ids) and tr_ids.isdisjoint(te_ids) and va_ids.isdisjoint(te_ids), (
+        "LEAKAGE: inner-train / inner-val / outer-test share sample IDs"
+    )
+    tr_groups = set(groups[inner_train_idx].tolist())
+    va_groups = set(groups[inner_val_idx].tolist())
+    te_groups = set(groups[outer_test_idx].tolist())
+    assert tr_groups.isdisjoint(va_groups) and tr_groups.isdisjoint(te_groups) and va_groups.isdisjoint(te_groups), (
+        "LEAKAGE: inner-train / inner-val / outer-test share group IDs"
+    )
+
+    # ---- data pipeline ----
+    img_size = int(getattr(args, "img_size", None) or meta["img_size"])
+    train_tf, val_tf = build_transforms(img_size)
+    batch_size = int(args.batch_size)
+    grad_accum = int(getattr(args, "grad_accum", 1))
+    if batch_size * grad_accum != 32:
+        logger.warning(
+            "[campaign2] %s fold %d: batch_size=%d * grad_accum=%d = %d != 32 "
+            "(effective batch size deviates from the paper protocol of 32)",
+            dataset, fold_idx, batch_size, grad_accum, batch_size * grad_accum,
+        )
+    binary_positive_min = int(meta.get("binary_positive_min", 1))
+
+    # For campaign2 we force num_workers=0 + no cache for determinism &
+    # reproducibility (small effective batch, no DataLoader shuffling variance
+    # beyond the explicit seeded generator below).
+    gen = torch.Generator()
+    if getattr(args, "deterministic", False):
+        gen.manual_seed(seed + 1000 * fold_idx)
+
+    train_ds = MultiTaskDataset(
+        images[inner_train_idx], masks[inner_train_idx], labels[inner_train_idx],
+        seg_classes=meta["seg_classes"], binary_positive_min=binary_positive_min,
+        crop_to_mask_bbox=False, transform=train_tf, cache_size=0,
+    )
+    val_ds = MultiTaskDataset(
+        images[inner_val_idx], masks[inner_val_idx], labels[inner_val_idx],
+        seg_classes=meta["seg_classes"], binary_positive_min=binary_positive_min,
+        crop_to_mask_bbox=False, transform=val_tf, cache_size=0,
+    )
+    test_ds = MultiTaskDataset(
+        images[outer_test_idx], masks[outer_test_idx], labels[outer_test_idx],
+        seg_classes=meta["seg_classes"], binary_positive_min=binary_positive_min,
+        crop_to_mask_bbox=False, transform=val_tf, cache_size=0,
+    )
+
+    train_loader = DataLoader(
+        train_ds, batch_size=batch_size, shuffle=True, num_workers=0,
+        pin_memory=(device == "cuda"), generator=gen,
+    )
+    val_loader = DataLoader(
+        val_ds, batch_size=batch_size, shuffle=False, num_workers=0,
+        pin_memory=(device == "cuda"),
+    )
+    test_loader = DataLoader(
+        test_ds, batch_size=batch_size, shuffle=False, num_workers=0,
+        pin_memory=(device == "cuda"),
+    )
+
+    # ---- model / optimizer / criterion ----
+    model = MultiTaskUNet(
+        encoder_name=encoder,
+        num_classes=meta["num_classes"],
+        seg_classes=meta["seg_classes"],
+        skip_connections=(not skip_connections),
+    ).to(device)
+
+    seg_criterion = build_seg_criterion(getattr(args, "seg_loss", "default"), meta["seg_classes"])
+    cls_w = _compute_class_weights(labels[inner_train_idx], meta["num_classes"], device)
+    cls_criterion = nn.CrossEntropyLoss(weight=cls_w)
+
+    optimizer = optim.Adam(model.parameters(), lr=args.lr)
+    scaler = torch.amp.GradScaler("cuda", enabled=(device == "cuda"))
+
+    # ---- campaign artifact paths ----
+    run_id = run_id or f"{dataset}_{encoder}_f{fold_idx}of{k_folds}"
+    campaign_dir = campaign_dir or (RESULTS_DIR / "campaign2_controlled")
+    fold_dir = fold_artifact_dir or (campaign_dir / run_id / f"fold_{fold_idx}")
+    fold_dir.mkdir(parents=True, exist_ok=True)
+    ckpt_path = fold_dir / "best.pt"
+    epoch_log_path = fold_dir / "epoch_log.jsonl"
+    grad_log_path = fold_dir / "grad_log.jsonl"
+
+    if run_config is not None:
+        atomic_json_write(fold_dir / "run_config.json", run_config)
+
+    # Gradient-interference telemetry accumulators (per epoch).
+    grad_probe_record: list[dict] = []
+    grad_probe_step_indices: set[int] | None = None
+    if (
+        getattr(args, "task_mode", "joint") == "joint"
+        and not smoke_test
+        and len(train_loader) >= 2
+    ):
+        grad_probe_step_indices = set(
+            int(i) for i in np.linspace(
+                0, len(train_loader) - 1, min(20, len(train_loader)), dtype=int
+            )
+        )
+
+    # ---- training loop ----
+    best_monitor = float("inf")
+    patience_ctr = 0
+    effective_epochs = 1 if smoke_test else int(args.epochs)
+
+    fg_classes = _default_fg_classes(dataset, meta["seg_classes"])
+    w_seg = float(getattr(args, "lambda_seg", 5.0))
+    w_cls = float(getattr(args, "lambda_cls", 1.0))
+    static_weights = (
+        getattr(args, "grad_method", "static") in ("static", "pcgrad")
+    )  # campaign2 static / pcgrad always use the 5.0 / 1.0 lambda weights
+    task_mode = getattr(args, "task_mode", "joint")
+    grad_method = getattr(args, "grad_method", "static")
+
+    # Clear any stale epoch / grad logs for a fresh run.
+    for p in (epoch_log_path, grad_log_path):
+        p.unlink(missing_ok=True)
+
+    last_epoch = 0
+    for epoch in range(1, effective_epochs + 1):
+        last_epoch = epoch
+
+        tr_loss, tr_acc, tr_dice, _ = _run_epoch(
+            model, train_loader, optimizer, seg_criterion, cls_criterion,
+            device, scaler, None, meta["seg_classes"], train=True,
+            static_weights=static_weights,
+            lambda_seg=w_seg, lambda_cls=w_cls,
+            smoke_test=smoke_test,
+            lr=args.lr, compile_active=False, epoch=epoch,
+            run_label=run_id,
+            task_mode=task_mode,
+            grad_method=grad_method,
+            grad_probe_step_indices=grad_probe_step_indices,
+            grad_probe_record=grad_probe_record,
+        )
+
+        # Validation on inner_val. The monitor metric is the ACTIVE objective
+        # loss as documented in the function docstring (combined / cls / seg).
+        vl_loss, vl_acc, vl_dice, _ = _run_epoch(
+            model, val_loader, optimizer, seg_criterion, cls_criterion,
+            device, scaler, None, meta["seg_classes"], train=False,
+            static_weights=static_weights,
+            lambda_seg=w_seg, lambda_cls=w_cls,
+            smoke_test=smoke_test,
+            lr=args.lr, compile_active=False, epoch=epoch,
+            run_label=run_id,
+            task_mode=task_mode,
+            grad_method=grad_method,
+        )
+
+        if task_mode == "cls_only":
+            monitor = vl_loss  # _run_epoch returns L_cls in this mode
+            monitor_name = "val_cls"
+        elif task_mode == "seg_only":
+            monitor = vl_loss  # _run_epoch returns L_seg in this mode
+            monitor_name = "val_seg"
+        else:
+            monitor = vl_loss  # combined L = 5.0 * L_seg + 1.0 * L_cls (static)
+            monitor_name = "val_combined"
+
+        is_best = monitor < best_monitor
+        if is_best:
+            best_monitor = monitor
+            patience_ctr = 0
+            if not smoke_test:
+                save_checkpoint(model, ckpt_path)
+        else:
+            patience_ctr += 1
+
+        # Per-epoch log (journal-v2 fields).
+        epoch_record = {
+            "dataset": dataset,
+            "encoder": encoder,
+            "fold": int(fold_idx),
+            "k_folds": int(k_folds),
+            "epoch": int(epoch),
+            "tr_loss": float(tr_loss),
+            "tr_acc": float(tr_acc),
+            "tr_dice": float(tr_dice),
+            "val_loss": float(vl_loss),
+            "val_acc": float(vl_acc),
+            "val_dice": float(vl_dice),
+            "monitor": float(monitor),
+            "monitor_name": monitor_name,
+            "best_monitor": float(best_monitor),
+            "patience_ctr": int(patience_ctr),
+            "is_best": bool(is_best),
+            "w_seg": w_seg,
+            "w_cls": w_cls,
+            "task_mode": task_mode,
+            "grad_method": grad_method,
+        }
+        append_jsonl(epoch_log_path, epoch_record)
+
+        # Per-epoch gradient-interference summary (joint runs only).
+        if grad_probe_step_indices is not None and grad_probe_record:
+            import numpy as _np
+            cos = _np.asarray([p["cos_sim"] for p in grad_probe_record], dtype=_np.float64)
+            ncls = _np.asarray([p["norm_cls"] for p in grad_probe_record], dtype=_np.float64)
+            nseg = _np.asarray([p["norm_seg"] for p in grad_probe_record], dtype=_np.float64)
+            grad_record = {
+                "dataset": dataset,
+                "encoder": encoder,
+                "fold": int(fold_idx),
+                "epoch": int(epoch),
+                "n_probes": int(len(grad_probe_record)),
+                "mean_cos_sim": float(_np.mean(cos)) if cos.size else 0.0,
+                "std_cos_sim": float(_np.std(cos, ddof=1)) if cos.size > 1 else 0.0,
+                "min_cos_sim": float(_np.min(cos)) if cos.size else 0.0,
+                "conflict_rate": float(_np.mean(cos < 0.0)) if cos.size else 0.0,
+                "mean_norm_cls": float(_np.mean(ncls)) if ncls.size else 0.0,
+                "mean_norm_seg": float(_np.mean(nseg)) if nseg.size else 0.0,
+                "norm_ratio": (
+                    float(_np.mean(ncls) / _np.mean(nseg))
+                    if (ncls.size and nseg.size and float(_np.mean(nseg)) > 0)
+                    else 0.0
+                ),
+                "w_seg": w_seg,
+                "w_cls": w_cls,
+                "probes": grad_probe_record,
+            }
+            append_jsonl(grad_log_path, grad_record)
+            grad_probe_record.clear()
+
+        if not smoke_test and patience_ctr >= int(args.patience):
+            logger.info("[campaign2] %s fold %d: early stop at epoch %d (patience=%d)",
+                        dataset, fold_idx, epoch, args.patience)
+            break
+
+    # ---- one-shot outer_test evaluation with best.pt ----
+    if not smoke_test and ckpt_path.exists():
+        load_checkpoint(model, ckpt_path, device)
+
+    fg_for_detail = fg_classes
+    test_info: dict = {}
+    test_loss, test_acc, test_dice, test_ps = _run_epoch(
+        model, test_loader, optimizer, seg_criterion, cls_criterion,
+        device, scaler, None, meta["seg_classes"], train=False,
+        static_weights=static_weights,
+        lambda_seg=w_seg, lambda_cls=w_cls,
+        smoke_test=smoke_test,
+        lr=args.lr, compile_active=False, epoch=last_epoch,
+        run_label=run_id,
+        case_ids=list(test_ds.case_ids) if test_ds is not None else None,
+        collect_per_sample=True,
+        collect_per_sample_detail=True,
+        fg_classes=fg_for_detail,
+        groups_for_detail=groups[outer_test_idx],
+    )
+
+    if test_ps is not None:
+        test_npz_path = _write_test_preds_npz(fold_dir / "test_preds.npz", test_ps)
+        test_summary = _compute_test_disaggregated(
+            info={
+                "y_true": test_ps.get("y_true", []),
+                "y_pred": test_ps.get("y_pred", []),
+                "y_prob": (
+                    np.stack(test_ps["y_prob"], axis=0)
+                    if test_ps.get("y_prob")
+                    else np.zeros((0, meta["num_classes"]))
+                ),
+                "per_sample_dice_all1": test_ps.get("per_sample_dice_all1", []),
+                "per_sample_dice_all0": test_ps.get("per_sample_dice_all0", []),
+                "per_sample_dice_fg": test_ps.get("per_sample_dice_fg", []),
+                "empty_gt": test_ps.get("empty_gt", []),
+                "empty_pred": test_ps.get("empty_pred", []),
+            },
+            seg_classes=meta["seg_classes"],
+            fg_classes=fg_for_detail,
+        )
+    else:
+        test_summary = {}
+
+    # ---- fold artifact: metrics + optional best.pt retention ----
+    fold_metrics = {
+        "run_id": run_id,
+        "dataset": dataset,
+        "encoder": encoder,
+        "fold": int(fold_idx),
+        "k_folds": int(k_folds),
+        "status": "completed",
+        "task_mode": task_mode,
+        "grad_method": grad_method,
+        "seg_loss": getattr(args, "seg_loss", "default"),
+        "lambda_seg": w_seg,
+        "lambda_cls": w_cls,
+        "img_size": img_size,
+        "batch_size": batch_size,
+        "grad_accum": grad_accum,
+        "seed": int(seed),
+        "deterministic": bool(getattr(args, "deterministic", False)),
+        "n_inner_train": int(len(inner_train_idx)),
+        "n_inner_val": int(len(inner_val_idx)),
+        "n_outer_test": int(len(outer_test_idx)),
+        "best_monitor": float(best_monitor) if best_monitor < float("inf") else None,
+        "best_epoch": int(last_epoch),
+        "final_test": {
+            "loss": float(test_loss),
+            "acc": float(test_acc),
+            "dice": float(test_dice),
+            **test_summary,
+        },
+        "test_npz": str(test_npz_path) if test_ps is not None else None,
+    }
+    atomic_json_write(fold_dir / "fold_metrics.json", fold_metrics)
+
+    if not getattr(args, "save_best_pt", False) and ckpt_path.exists() and not smoke_test:
+        try:
+            ckpt_path.unlink()
+            logger.info("[campaign2] %s fold %d: removed %s (save_best_pt=False)",
+                        dataset, fold_idx, ckpt_path.name)
+        except OSError:
+            pass
+
+    return {
+        "status": "completed",
+        "fold": int(fold_idx),
+        "final_val_acc": float(test_acc),
+        "final_val_dice": float(test_dice),
+        "best_monitor": float(best_monitor) if best_monitor < float("inf") else None,
+        "test": fold_metrics["final_test"],
+        "fold_dir": fold_dir,
+    }
 
 
 def train_kfold_cv(

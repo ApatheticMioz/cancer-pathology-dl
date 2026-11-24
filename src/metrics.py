@@ -8,6 +8,9 @@ Provides:
 """
 from __future__ import annotations
 
+import math
+import warnings
+
 import numpy as np
 import torch
 import torch.nn.functional as F
@@ -241,3 +244,308 @@ def compute_comprehensive_metrics(
     metrics["cls_balanced_acc"] = (float(np.mean(per_class_recalls)) * 100.0) if per_class_recalls else 0.0
 
     return metrics
+
+
+# ---------------------------------------------------------------------------
+# Journal-v2 disaggregated / absent-class-aware metrics (public helpers)
+# ---------------------------------------------------------------------------
+
+def _to_2d_mask_tensor(x) -> torch.Tensor:
+    """Normalize a mask to a float ``(N, H, W)`` tensor (accepts 3D or 4D, torch/np)."""
+    if not isinstance(x, torch.Tensor):
+        x = torch.as_tensor(x)
+    x = x.float()
+    if x.ndim == 4 and x.size(1) == 1:
+        x = x.squeeze(1)
+    if x.ndim != 3:
+        raise ValueError(f"expected (N,H,W) or (N,1,H,W) mask, got shape {tuple(x.shape)}")
+    return x
+
+
+def _binary_per_sample_dice(pred: torch.Tensor, target: torch.Tensor, eps: float) -> torch.Tensor:
+    """Per-sample binary Dice ``(N,)`` with union==0 -> 0.0 (empty handled by caller)."""
+    inter = (pred * target).sum(dim=(1, 2))
+    union = pred.sum(dim=(1, 2)) + target.sum(dim=(1, 2))
+    return torch.where(
+        union > 0,
+        (2.0 * inter) / (union + eps),
+        torch.zeros_like(union),
+    )
+
+
+def compute_disaggregated_dice(
+    preds,
+    targets,
+    seg_classes: int,
+    foreground_classes: list[int] | None = None,
+    background_idx: int = 0,
+    eps: float = 1e-9,
+) -> dict:
+    """Disaggregated Dice metrics separating empty-mask behaviour from foreground quality.
+
+    Binary branch (``seg_classes == 1``)
+        ``preds`` / ``targets`` are binary masks of shape ``(N, H, W)`` or
+        ``(N, 1, H, W)``. Returns per-sample ``dice_empty1`` (D(empty, empty)=1)
+        and ``dice_empty0`` (D(empty, empty)=0) averages, the empty-ground-truth
+        fraction ``rho``, the empty-prediction fraction, ``q_empty =
+        P(hatY=empty | Y=empty)`` (``None`` when no empty-GT sample exists), the
+        positive-slice Dice ``dice_pos_only`` (``None`` when none), and
+        ``identity_max_err = |D_all,1 - (rho*q_empty + (1-rho)*D_pos)|`` which is
+        asserted ``< 1e-9`` whenever ``0 < rho < 1``.
+
+    Multi-class branch (``seg_classes > 1``)
+        ``preds`` / ``targets`` are integer-label masks of shape ``(N, H, W)``.
+        ``dice_fg_present`` averages binary Dice ONLY over the foreground
+        classes that are actually present in each sample's ground truth, and
+        only over samples that have at least one such class. ``per_class_fg_dice``
+        reports per-foreground-class Dice over the samples where that class is
+        present in the ground truth. ``dice_multiclass_naive_empty1`` is the
+        (deliberately named *naive*) unweighted macro Dice over all
+        ``0 .. seg_classes-1`` with ``empty_score = 1.0``, reported both at the
+        sample level and batch level (batch-level pools all provided samples,
+        the ``batch_size=32`` convention) to expose the absent-class inflation.
+
+    Args:
+        preds: Predicted masks (binary float or integer-label).
+        targets: Ground-truth masks (same layout as ``preds``).
+        seg_classes: 1 for binary, else number of label classes.
+        foreground_classes: Explicit foreground label list (e.g. ``[1]`` for PANDA
+            whose on-disk masks are ``{0, 1}``; ``[1, 2, 3, 4]`` for PanNuke whose
+            masks use ``{1..4}`` nuclear classes with ``5`` as background and no ``0``).
+            Defaults to all classes except ``background_idx``.
+        background_idx: Label treated as background when ``foreground_classes`` is
+            not supplied (default ``0``).
+        eps: Numerical stabiliser for Dice denominators.
+
+    Returns:
+        ``dict`` of metrics (keys depend on the branch; see docstring).
+    """
+    if seg_classes == 1:
+        return _compute_binary_disaggregated(preds, targets, eps)
+
+    pred = _to_2d_mask_tensor(preds).long()
+    tgt = _to_2d_mask_tensor(targets).long()
+    n = pred.shape[0]
+    fg_classes = (
+        list(foreground_classes)
+        if foreground_classes is not None
+        else [c for c in range(seg_classes) if c != background_idx]
+    )
+
+    # --- dice_fg_present: per-sample mean over GT-present foreground classes ---
+    sample_fg_dice: list[float] = []
+    per_class_vals: dict[int, list[float]] = {c: [] for c in fg_classes}
+    n_fg_present_samples = 0
+    empty_fg_gt_count = 0
+    pred_fg_empty_among_empty_gt = 0
+    for i in range(n):
+        present = [c for c in fg_classes if bool((tgt[i] == c).any())]
+        if not present:
+            empty_fg_gt_count += 1
+            # empty-GT foreground: does the prediction also emit no foreground?
+            pred_has_fg = any(bool((pred[i] == c).any()) for c in fg_classes)
+            if not pred_has_fg:
+                pred_fg_empty_among_empty_gt += 1
+            continue
+        n_fg_present_samples += 1
+        vals: list[float] = []
+        for c in present:
+            p = (pred[i] == c).float()
+            t = (tgt[i] == c).float()
+            d = float(
+                torch.where(
+                    (p.sum() + t.sum()) > 0,
+                    (2.0 * (p * t).sum()) / ((p.sum() + t.sum()) + eps),
+                    torch.tensor(0.0),
+                ).item()
+            )
+            vals.append(d)
+            per_class_vals[c].append(d)
+        sample_fg_dice.append(sum(vals) / len(vals))
+
+    dice_fg_present = float(np.mean(sample_fg_dice)) if sample_fg_dice else None
+    per_class_fg_dice = {
+        int(c): (float(np.mean(v)) if v else None) for c, v in per_class_vals.items()
+    }
+    empty_fg_gt_frac = empty_fg_gt_count / max(1, n)
+    q_empty_fg = (
+        pred_fg_empty_among_empty_gt / empty_fg_gt_count if empty_fg_gt_count > 0 else None
+    )
+
+    # --- naive macro Dice over ALL classes with empty_score=1.0 ---
+    def _naive_sample_level() -> float:
+        total = 0.0
+        for i in range(n):
+            vals = []
+            for c in range(seg_classes):
+                p = (pred[i] == c).float()
+                t = (tgt[i] == c).float()
+                union = p.sum() + t.sum()
+                if union == 0:
+                    vals.append(1.0)
+                else:
+                    vals.append(float((2.0 * (p * t).sum()) / (union + eps)))
+            total += sum(vals) / len(vals)
+        return total / max(1, n)
+
+    def _naive_batch_level() -> float:
+        # Pool ALL provided samples (equivalent to a single batch_size=32 pool).
+        vals = []
+        for c in range(seg_classes):
+            p = (pred == c).float()
+            t = (tgt == c).float()
+            union = p.sum() + t.sum()
+            if union == 0:
+                vals.append(1.0)
+            else:
+                vals.append(float((2.0 * (p * t).sum()) / (union + eps)))
+        return sum(vals) / len(vals)
+
+    return {
+        "n_samples": n,
+        "foreground_classes": fg_classes,
+        "n_fg_present_samples": n_fg_present_samples,
+        "empty_fg_gt_frac": empty_fg_gt_frac,
+        "q_empty_fg": q_empty_fg,
+        "dice_fg_present": dice_fg_present,
+        "per_class_fg_dice": per_class_fg_dice,
+        "dice_multiclass_naive_empty1": _naive_sample_level(),
+        "dice_multiclass_naive_empty1_batch": _naive_batch_level(),
+    }
+
+
+def _empty_score_of(union: torch.Tensor, dice_val: torch.Tensor, score: float = 1.0) -> torch.Tensor:
+    return torch.where(union > 0, dice_val, torch.full_like(dice_val, float(score)))
+
+
+def _compute_binary_disaggregated(preds, targets, eps: float) -> dict:
+    pred = _to_2d_mask_tensor(preds)
+    tgt = _to_2d_mask_tensor(targets)
+    n = pred.shape[0]
+
+    pred_sum = pred.sum(dim=(1, 2))
+    tgt_sum = tgt.sum(dim=(1, 2))
+    inter = (pred * tgt).sum(dim=(1, 2))
+
+    gt_empty = tgt_sum == 0
+    pred_empty = pred_sum == 0
+    n_empty_gt = int(gt_empty.sum())
+    n_pos_gt = n - n_empty_gt
+    n_empty_pred = int(pred_empty.sum())
+
+    rho = n_empty_gt / n if n else 0.0
+
+    # per-sample Dice (union==0 -> 0 here; we rebuild empty1/empty0 with the
+    # desired convention)
+    base = torch.where(
+        (pred_sum + tgt_sum) > 0,
+        (2.0 * inter) / ((pred_sum + tgt_sum) + eps),
+        torch.zeros_like(pred_sum, dtype=torch.float64),
+    )
+    dice_empty1 = torch.where(gt_empty, torch.ones_like(base), base)
+    dice_empty0 = torch.where(gt_empty, torch.zeros_like(base), base)
+
+    dice_all_empty1 = float(dice_empty1.to(torch.float64).mean())
+    dice_all_empty0 = float(dice_empty0.to(torch.float64).mean())
+
+    pos_mask = ~gt_empty
+    dice_pos_only = float(dice_empty1.to(torch.float64)[pos_mask].mean()) if n_pos_gt > 0 else None
+
+    # q_empty = P(pred empty | gt empty)
+    if n_empty_gt > 0:
+        q_empty = float((gt_empty & pred_empty).sum()) / n_empty_gt
+    else:
+        q_empty = None
+
+    identity_max_err = None
+    if 0 < rho < 1 and q_empty is not None and dice_pos_only is not None:
+        recon = rho * q_empty + (1.0 - rho) * dice_pos_only
+        identity_max_err = abs(dice_all_empty1 - recon)
+        if not identity_max_err < 1e-9:
+            raise AssertionError(
+                f"binary disaggregated-Dice identity violated: "
+                f"|{dice_all_empty1} - ({rho:.6g}*{q_empty:.6g} + {1-rho:.6g}*{dice_pos_only:.6g})| "
+                f"= {identity_max_err:.3e} >= 1e-9"
+            )
+
+    return {
+        "n_samples": n,
+        "n_empty_gt": n_empty_gt,
+        "n_pos_gt": n_pos_gt,
+        "empty_gt_frac": rho,
+        "empty_pred_frac": n_empty_pred / n if n else 0.0,
+        "q_empty": q_empty,
+        "dice_all_empty1": dice_all_empty1,
+        "dice_all_empty0": dice_all_empty0,
+        "dice_pos_only": dice_pos_only,
+        "identity_max_err": identity_max_err,
+    }
+
+
+def compute_classification_metrics(
+    y_true,
+    y_pred,
+    num_classes: int,
+    ordinal: bool = False,
+) -> dict:
+    """Classification quality metrics robust to degenerate (single-class) splits.
+
+    Args:
+        y_true / y_pred: 1-D sequences of integer class labels (list or ndarray).
+        num_classes: Total number of classes (drives the confusion-matrix shape and
+            the macro/weighted F1 reduction over all classes).
+        ordinal: If True, compute quadratic-weighted kappa (QWK); otherwise ``None``.
+
+    Returns:
+        ``dict`` with ``accuracy`` (float), ``macro_f1`` (float, zero-division=0),
+        ``weighted_f1`` (float), ``per_class_f1`` (list of ``num_classes`` floats),
+        ``confusion_matrix`` (``num_classes`` x ``num_classes`` nested list of ints),
+        and ``qwk`` (float if ``ordinal`` else ``None``; ``None`` if the split is
+        degenerate single-class so QWK is undefined).
+    """
+    import sklearn.metrics as skm
+
+    y_true = np.asarray(y_true, dtype=np.int64).ravel()
+    y_pred = np.asarray(y_pred, dtype=np.int64).ravel()
+    n = len(y_true)
+
+    acc = float((y_true == y_pred).mean()) if n else 0.0
+
+    per_class = skm.f1_score(
+        y_true, y_pred, labels=list(range(num_classes)), average=None, zero_division=0
+    )
+    per_class = [float(x) for x in np.asarray(per_class, dtype=np.float64)]
+    macro_f1 = float(np.mean(per_class)) if per_class else 0.0
+    weighted_f1 = float(
+        skm.f1_score(y_true, y_pred, labels=list(range(num_classes)), average="weighted", zero_division=0)
+    )
+
+    cm = skm.confusion_matrix(
+        y_true, y_pred, labels=list(range(num_classes))
+    )
+    confusion_matrix = cm.astype(int).tolist()
+
+    qwk: float | None = None
+    if ordinal:
+        try:
+            # sklearn's cohen_kappa_score emits a UserWarning + UndefinedMetricWarning
+            # and returns nan for a single-class split; suppress both and map the
+            # undefined (nan) result to None per this function's documented contract.
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", UserWarning)
+                warnings.simplefilter("ignore")
+                qwk = float(skm.cohen_kappa_score(y_true, y_pred, weights="quadratic"))
+            if not math.isfinite(qwk):
+                qwk = None
+        except ValueError:
+            # Degenerate single-class split: QWK undefined -> report None, no raise.
+            qwk = None
+
+    return {
+        "accuracy": acc,
+        "macro_f1": macro_f1,
+        "weighted_f1": weighted_f1,
+        "per_class_f1": per_class,
+        "confusion_matrix": confusion_matrix,
+        "qwk": qwk,
+    }

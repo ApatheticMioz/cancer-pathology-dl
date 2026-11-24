@@ -124,3 +124,112 @@ class MultiTaskUNet(nn.Module):
         seg_out = self.unet.segmentation_head(decoder_out)
         cls_out = self.cls_head(bottleneck)
         return seg_out, cls_out
+
+
+def _shared_encoder_params(model) -> list:
+    """Return the learnable shared-encoder parameters (bypass torch.compile)."""
+    base = model._orig_mod if hasattr(model, "_orig_mod") else model
+    return [p for p in base.unet.encoder.parameters() if p.requires_grad]
+
+
+def _flatten_grads(params, grads) -> torch.Tensor:
+    """Flatten the non-None gradient tuple into one 1-D float32 tensor (CPU).
+
+    Entries whose gradient is ``None`` are skipped, preserving order.
+    """
+    parts = []
+    for g in grads:
+        if g is None:
+            continue
+        parts.append(g.detach().float().reshape(-1))
+    if not parts:
+        return torch.zeros(0, dtype=torch.float32)
+    return torch.cat(parts)
+
+
+def _unflatten_grads(params, grads_flat: torch.Tensor, non_none_mask: list) -> list:
+    """Inverse of :func:`_flatten_grads`: split the flat tensor back per-parameter.
+
+    ``non_none_mask[i]`` tells whether parameter ``i`` had a non-``None`` gradient
+    (so it was included in the flat tensor). Non-included parameters yield ``None``.
+    """
+    out = []
+    offset = 0
+    for p, had in zip(params, non_none_mask):
+        if not had:
+            out.append(None)
+            continue
+        n = p.numel()
+        out.append(grads_flat[offset:offset + n].view(p.shape))
+        offset += n
+    return out
+
+
+def pcgrad_project(
+    params: list,
+    g_cls,
+    g_seg,
+    eps: float = 1e-12,
+):
+    """Exact PCGrad (Yu et al., NeurIPS 2020) projection for two task objectives.
+
+    Given the *unscaled* gradients of the two weighted task losses with respect to
+    a shared parameter group (``g_cls = grad(L_cls_w)`` and
+    ``g_seg = grad(L_seg_w)``), detect conflict via their dot product and, when the
+    dot product is strictly negative, project each gradient onto the normal plane
+    of the other::
+
+        g_cls_proj = g_cls - (dot / (||g_seg||^2 + eps)) * g_seg
+        g_seg_proj = g_seg - (dot / (||g_cls||^2 + eps)) * g_cls
+
+    Non-conflicting gradients (``dot >= 0``) are returned untouched. All dot/norm
+    arithmetic is done in float32 so the result is exact and AMP-independent
+    (callers pass already-unscaled float32 gradients).
+
+    Args:
+        params: The parameter list the gradients correspond to (order-matched to
+            ``g_cls`` / ``g_seg``).
+        g_cls / g_seg: Per-parameter gradient tuples (from ``torch.autograd.grad``
+            with ``allow_unused=True``); ``None`` entries are treated as zero for
+            a genuinely-unused parameter.
+        eps: Numerical stabiliser added to the squared norms.
+
+    Returns:
+        Tuple ``(g_cls_proj, g_seg_proj)`` of per-parameter tuples (same shape and
+        order as the inputs).
+    """
+    # For a shared parameter group both objectives flow through the same
+    # parameters. A genuinely-unused parameter (None grad) is treated as zero,
+    # which is the correct treatment.
+    def _fill(g):
+        filled = []
+        for p, val in zip(params, g):
+            if val is None:
+                filled.append(torch.zeros_like(p, dtype=torch.float32))
+            else:
+                filled.append(val.detach().float())
+        return filled
+
+    g_cls_f = _fill(g_cls)
+    g_seg_f = _fill(g_seg)
+
+    f_cls = _flatten_grads(params, g_cls_f)
+    f_seg = _flatten_grads(params, g_seg_f)
+
+    dot = float((f_cls * f_seg).sum())
+    if dot >= 0.0:
+        # Non-conflicting: return the *original* (unfilled) inputs untouched.
+        return g_cls, g_seg
+
+    norm_cls_sq = float((f_cls * f_cls).sum())
+    norm_seg_sq = float((f_seg * f_seg).sum())
+
+    # Project onto the normal plane of the other task's gradient.
+    f_cls_proj = f_cls - (dot / (norm_seg_sq + eps)) * f_seg
+    f_seg_proj = f_seg - (dot / (norm_cls_sq + eps)) * f_cls
+
+    all_present = [True] * len(params)
+    return (
+        _unflatten_grads(params, f_cls_proj, all_present),
+        _unflatten_grads(params, f_seg_proj, all_present),
+    )

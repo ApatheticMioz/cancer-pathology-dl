@@ -47,8 +47,8 @@ from src.config import (
     REPRO_SUMMARY_FILE,
     REQUIRED_MATRIX,
 )
-from src.data import load_dataset_bundle
-from src.training import train_kfold_cv, train_single_run
+from src.data import load_dataset_bundle, make_group_kfold_splits
+from src.training import train_kfold_cv, train_single_run, train_campaign2_fold
 from src.utils import atomic_json_write, fmt_seconds, now_iso
 
 logger = logging.getLogger(__name__)
@@ -181,6 +181,105 @@ def build_arg_parser() -> argparse.ArgumentParser:
         "Artifacts are deterministic: results/kfold_campaign/<run-label>/best.pt and "
         "results/kfold_campaign/<run-label>/final.state.pt (no timestamps; the same "
         "run-label always maps to the same paths, enabling resume).",
+    )
+
+    # -------------------------------------------------------------------
+    # Journal-v2 (campaign2_controlled) hardening flags
+    # -------------------------------------------------------------------
+    p.add_argument(
+        "--task-mode",
+        choices=["joint", "cls_only", "seg_only"],
+        default="joint",
+        help="Which objective(s) receive gradients through the shared encoder. "
+        "'joint' (default): both L_seg and L_cls. 'cls_only': only L_cls "
+        "(decoder gradients do not backprop into the encoder). 'seg_only': "
+        "only L_seg (cls-head gradients do not backprop into the encoder). "
+        "Model/splits/augments/epochs/LR stay identical across modes so "
+        "comparisons are strictly matched.",
+    )
+    p.add_argument(
+        "--seg-loss",
+        choices=["default", "bce_dice", "focal_tversky"],
+        default="default",
+        help="Segmentation loss. 'default': BCEWithLogits (binary) / CrossEntropy "
+        "(multiclass). 'bce_dice': 0.5*BCE + 0.5*SoftDice (binary; raises if used "
+        "with seg_classes>1). 'focal_tversky': FocalTverskyLoss(alpha=0.3,"
+        "beta=0.7,gamma=0.75) on sigmoid/softmax. SoftDice and FocalTversky are "
+        "computed in float32 to avoid bf16 underflow.",
+    )
+    p.add_argument(
+        "--grad-method",
+        choices=["static", "gradnorm_param", "gradnorm_canon", "pcgrad"],
+        default="static",
+        help="Shared-encoder gradient-interference method. 'static' (default): "
+        "single backward of the combined weighted loss. 'pcgrad': exact PCGrad "
+        "(Yu et al. 2020) projection of the two weighted task gradients "
+        "(lambda_seg=5.0/lambda_cls=1.0, same as static) onto each other's normal "
+        "plane when they conflict (dot<0). 'gradnorm_param'/'gradnorm_canon': "
+        "delegate to --enable-gradnorm / --gradnorm-mode (parameterized / "
+        "canonical GradNorm).",
+    )
+    p.add_argument(
+        "--img-size",
+        type=int,
+        default=None,
+        help="Optional square image size override (e.g. 256 or 512 for PANDA). "
+        "Defaults to DATASET_META[ds]['img_size'].",
+    )
+    p.add_argument(
+        "--grad-accum",
+        type=int,
+        default=1,
+        help="Gradient accumulation factor. Keep effective batch size at 32 via "
+        "--batch-size 16 --grad-accum 2 (fits 24 GB VRAM). Warns if "
+        "batch_size * grad_accum != 32.",
+    )
+    p.add_argument(
+        "--eval-protocol",
+        choices=["legacy", "inner_val_outer_test"],
+        default="legacy",
+        help="Evaluation protocol. 'legacy' (default): the historical "
+        "single train/val split. 'inner_val_outer_test': inside each outer fold, "
+        "the outer train is split 90/10 into inner-train/inner-val (zero patient/"
+        "group leakage); training + early stopping + best.pt selection use "
+        "inner-val strictly, and the final one-shot evaluation runs on the "
+        "untouched outer test set, writing test_preds.npz + grad_log.jsonl.",
+    )
+    p.add_argument(
+        "--campaign-dir",
+        type=str,
+        default=None,
+        help="Override the output root for campaign2 artifacts (e.g. "
+        "results/campaign2_controlled). Defaults to results/campaign2_controlled.",
+    )
+    p.add_argument(
+        "--run-id",
+        type=str,
+        default=None,
+        help="Campaign2 run identifier (used to build <campaign-dir>/<run-id>/). "
+        "Defaults to '<dataset>_<encoder>'.",
+    )
+    p.add_argument(
+        "--control-id",
+        type=str,
+        default=None,
+        help="Optional control-group identifier stamped into the run config and "
+        "summary for matched-pair campaign2 comparisons.",
+    )
+    p.add_argument(
+        "--save-best-pt",
+        action="store_true",
+        default=False,
+        help="Keep best.pt after the outer-test evaluation. When omitted, best.pt "
+        "is removed after test_preds.npz is written to keep disk clean.",
+    )
+    p.add_argument(
+        "--deterministic",
+        action="store_true",
+        default=False,
+        help="Deterministic mode: disables torch.compile, seeds torch/numpy/CUDA, "
+        "sets cuDNN deterministic=True / benchmark=False, and uses a fixed-seed "
+        "DataLoader generator.",
     )
 
     return p
@@ -321,6 +420,175 @@ def _resolve_summary_path(args: argparse.Namespace) -> Path:
     return REPRO_SUMMARY_FILE
 
 
+def _campaign2_run(
+    dataset: str,
+    encoder: str,
+    bundle: dict,
+    meta: dict,
+    args: argparse.Namespace,
+    device: str,
+) -> dict:
+    """Run the journal-v2 *inner_val_outer_test* campaign2 protocol for one
+    (dataset, encoder) across the requested fold(s).
+
+    For each fold, the outer train split is deterministically split 90/10 into
+    inner-train / inner-val (zero patient/group leakage), trained with early
+    stopping on the inner-val active objective, and evaluated strictly once on
+    the untouched outer test. Full per-fold artifacts
+    (fold_metrics.json / test_preds.npz / epoch_log.jsonl / grad_log.jsonl /
+    run_config.json) plus a run-level ``summary.json`` are written under
+    ``<campaign-dir>/<run-id>/``.
+
+    ``--task-mode`` / ``--seg-loss`` / ``--grad-method`` / ``--img-size`` /
+    ``--grad-accum`` / ``--deterministic`` / ``--save-best-pt`` are all
+    honoured and stamped into every artifact so runs are auditable and
+    strictly comparable.
+    """
+    from src.config import RESULTS_DIR as _RESULTS_DIR
+
+    k_folds = int(getattr(args, "k_folds", None) or 5)
+    k_folds = max(2, k_folds)
+    campaign_dir = (
+        Path(args.campaign_dir) if args.campaign_dir
+        else _RESULTS_DIR / "campaign2_controlled"
+    )
+    run_id = args.run_id or f"{dataset}_{encoder}"
+    seed = int(args.seed)
+    target_folds = (
+        [int(args.fold)] if getattr(args, "fold", None) is not None
+        else list(range(k_folds))
+    )
+
+    logger.info("=" * 80)
+    logger.info(
+        "CAMPAIGN2 %d-fold inner_val_outer_test: %s x %s (folds: %s) "
+        "[task_mode=%s, seg_loss=%s, grad_method=%s, img_size=%s, bs=%d x ga=%d]",
+        k_folds, dataset.upper(), encoder, target_folds,
+        getattr(args, "task_mode", "joint"), getattr(args, "seg_loss", "default"),
+        getattr(args, "grad_method", "static"),
+        getattr(args, "img_size", None) or meta["img_size"],
+        args.batch_size, getattr(args, "grad_accum", 1),
+    )
+    logger.info("=" * 80)
+
+    # Outer group-aware K-fold splits (reuse the validated splitter so the
+    # outer train/test partitions have the same zero-leakage guarantee).
+    splits = make_group_kfold_splits(
+        bundle["labels"], bundle["groups"], n_splits=k_folds, seed=seed,
+        grouping=meta.get("grouping"),
+    )
+
+    run_dir = campaign_dir / run_id
+    run_dir.mkdir(parents=True, exist_ok=True)
+
+    def _run_config(fold_idx: int) -> dict:
+        return {
+            "campaign": "campaign2_controlled",
+            "run_id": run_id,
+            "control_id": getattr(args, "control_id", None),
+            "dataset": dataset,
+            "encoder": encoder,
+            "fold": int(fold_idx),
+            "k_folds": k_folds,
+            "phase": args.phase,
+            "task_mode": getattr(args, "task_mode", "joint"),
+            "seg_loss": getattr(args, "seg_loss", "default"),
+            "grad_method": getattr(args, "grad_method", "static"),
+            "eval_protocol": "inner_val_outer_test",
+            "lambda_seg": float(args.lambda_seg),
+            "lambda_cls": float(args.lambda_cls),
+            "use_gradnorm": bool(args.use_gradnorm),
+            "gradnorm_mode": getattr(args, "gradnorm_mode", "parameterized"),
+            "img_size": int(getattr(args, "img_size", None) or meta["img_size"]),
+            "batch_size": int(args.batch_size),
+            "grad_accum": int(getattr(args, "grad_accum", 1)),
+            "effective_batch_size": int(args.batch_size) * int(getattr(args, "grad_accum", 1)),
+            "epochs": int(args.epochs),
+            "patience": int(args.patience),
+            "lr": float(args.lr),
+            "seed": seed,
+            "deterministic": bool(getattr(args, "deterministic", False)),
+            "save_best_pt": bool(getattr(args, "save_best_pt", False)),
+            "no_skip_connections": bool(args.no_skip_connections),
+            "no_macenko": bool(args.no_macenko),
+        }
+
+    fold_results: list[dict] = []
+    for fold_idx in target_folds:
+        outer_tr, outer_te = splits[fold_idx]
+        fc = train_campaign2_fold(
+            dataset=dataset,
+            encoder=encoder,
+            bundle=bundle,
+            meta=meta,
+            args=args,
+            device=device,
+            fold_idx=fold_idx,
+            outer_train_idx=np.asarray(outer_tr),
+            outer_test_idx=np.asarray(outer_te),
+            k_folds=k_folds,
+            seed=seed,
+            skip_connections=args.no_skip_connections,
+            smoke_test=args.smoke_test,
+            run_id=run_id,
+            campaign_dir=campaign_dir,
+            run_config=_run_config(fold_idx),
+        )
+        fold_results.append(fc)
+        logger.info(
+            "  [campaign2] fold %d: test acc=%.4f dice=%.4f best_monitor=%s",
+            fold_idx, fc["final_val_acc"], fc["final_val_dice"], fc.get("best_monitor"),
+        )
+
+    # Run-level summary (written once all requested folds complete).
+    from src.utils import atomic_json_write
+    summary = {
+        "campaign": "campaign2_controlled",
+        "run_id": run_id,
+        "control_id": getattr(args, "control_id", None),
+        "dataset": dataset,
+        "encoder": encoder,
+        "k_folds": k_folds,
+        "completed_folds": len(fold_results),
+        "partial": len(fold_results) < len(target_folds),
+        "task_mode": getattr(args, "task_mode", "joint"),
+        "seg_loss": getattr(args, "seg_loss", "default"),
+        "grad_method": getattr(args, "grad_method", "static"),
+        "lambda_seg": float(args.lambda_seg),
+        "lambda_cls": float(args.lambda_cls),
+        "img_size": int(getattr(args, "img_size", None) or meta["img_size"]),
+        "batch_size": int(args.batch_size),
+        "grad_accum": int(getattr(args, "grad_accum", 1)),
+        "seed": seed,
+        "deterministic": bool(getattr(args, "deterministic", False)),
+        "save_best_pt": bool(getattr(args, "save_best_pt", False)),
+        "folds": [
+            {
+                "fold": f.get("fold"),
+                "status": f.get("status"),
+                "final_test": f.get("test"),
+            }
+            for f in fold_results
+        ],
+    }
+    atomic_json_write(run_dir / "summary.json", summary)
+
+    # Fold the mean test metrics into the caller's result dict.
+    accs = [f["final_val_acc"] for f in fold_results]
+    dices = [f["final_val_dice"] for f in fold_results]
+    return {
+        "status": "completed",
+        "protocol": "inner_val_outer_test",
+        "mean_test_acc": float(np.mean(accs)) if accs else None,
+        "std_test_acc": float(np.std(accs, ddof=1)) if len(accs) > 1 else 0.0,
+        "mean_test_dice": float(np.mean(dices)) if dices else None,
+        "std_test_dice": float(np.std(dices, ddof=1)) if len(dices) > 1 else 0.0,
+        "final_val_acc": float(np.mean(accs)) if accs else None,
+        "final_val_dice": float(np.mean(dices)) if dices else None,
+        "fold_results": fold_results,
+    }
+
+
 def run_reproduction(args: argparse.Namespace) -> dict:
     """Execute the full training pipeline.
 
@@ -348,6 +616,17 @@ def run_reproduction(args: argparse.Namespace) -> dict:
     if REPRO_DISABLE_CUDNN:
         torch.backends.cudnn.enabled = False
         logger.info("CuDNN disabled via REPRO_DISABLE_CUDNN for stability")
+
+    # Journal-v2 deterministic mode: force full reproducibility (cuDNN
+    # deterministic, no benchmark, torch.compile off, fixed seeds).
+    if getattr(args, "deterministic", False):
+        torch.backends.cudnn.deterministic = True
+        torch.backends.cudnn.benchmark = False
+        args.compile = False
+        logger.info(
+            "--deterministic: cuDNN deterministic=True / benchmark=False, "
+            "torch.compile disabled, fixed seed=%d", args.seed,
+        )
 
     np.random.seed(args.seed)
     torch.manual_seed(args.seed)
@@ -419,7 +698,16 @@ def run_reproduction(args: argparse.Namespace) -> dict:
                 i, len(runs), run_key,
             )
 
-        if args.k_folds is not None and args.k_folds > 1:
+        if getattr(args, "eval_protocol", "legacy") == "inner_val_outer_test":
+            result = _campaign2_run(
+                dataset=dataset,
+                encoder=encoder,
+                bundle=bundles[dataset],
+                meta=DATASET_META[dataset],
+                args=args,
+                device=device,
+            )
+        elif args.k_folds is not None and args.k_folds > 1:
             result = train_kfold_cv(
                 dataset=dataset,
                 encoder=encoder,
@@ -621,6 +909,23 @@ def main() -> int:
     elif args.disable_gradnorm:
         args.use_gradnorm = False
         logger.info("--disable-gradnorm: GradNorm explicitly disabled (phase default overridden)")
+
+    # Journal-v2 --grad-method: map the GradNorm methods onto the existing
+    # --enable-gradnorm / --gradnorm-mode machinery so they wire seamlessly.
+    # 'static' and 'pcgrad' are standalone (no GradNorm) — 'pcgrad' is handled
+    # directly in the training loop (shared-encoder projection).
+    grad_method = getattr(args, "grad_method", "static")
+    if grad_method == "gradnorm_param":
+        args.use_gradnorm = True
+        args.gradnorm_mode = "parameterized"
+        if args.gradnorm_alpha is None or args.gradnorm_alpha == 0.0:
+            args.gradnorm_alpha = 1.5
+        logger.info("--grad-method gradnorm_param: GradNorm enabled (parameterized, alpha=%g)", args.gradnorm_alpha)
+    elif grad_method == "gradnorm_canon":
+        args.use_gradnorm = True
+        args.gradnorm_mode = "canonical"
+        logger.info("--grad-method gradnorm_canon: GradNorm enabled (canonical)")
+    # 'static' / 'pcgrad': leave use_gradnorm at the phase/flag default (no GradNorm).
 
     # GradNorm requires create_graph=True (double-backward), which is incompatible
     # with torch.compile's AOT Autograd.  Force compile off when GradNorm is active.
