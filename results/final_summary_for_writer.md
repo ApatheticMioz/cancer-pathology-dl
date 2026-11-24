@@ -1,32 +1,8 @@
 # Final registry — summary for the paper writer
 
-_Generated 2026-11-24T19:01:09 · schema v2 · registry sha256 `37508ea64eecff8402e0bbe47c10d1c914c8234e9e7cade9f31c078191297219`_  
+_Generated 2026-11-24T20:18:14 · schema v2 · registry sha256 `25e2bd831006780cc96e5a379ca6c53a08c27d31f9a2d822a3228bab7f33d808`_  
 Inference protocol: pooled outer-fold **cluster-level** bootstrap (10,000 resamples; TCGA by patient_id, image-level datasets by sample) + fold-level mean±SD + **paired** tests vs declared `control_id` (exact McNemar, paired Wilcoxon, paired bootstrap Δ CI).
 
-
-## Campaign I (reconciled)
-
-- k-fold campaigns: **27** (27 with per-fold per-slice archives)
-- single-split run dirs with per-slice dice: 32
-- kfold_*.json bundles byte-identical across archives: 27/27
-- **Absent-class theorem:** CONFIRMED: pooled 5-fold g1_panda_vgg16 rho=0.916698 gives theorem batch-level Dice = 84.3639% vs paper 84.39% (|diff|=0.0261%, within 0.1 pct). Sample-level dice_all1=0.9860 and positive-only=0.8324 are consistent with the paper's 98.75%/83.33% family.
-- **Runs 03 vs 20 forensics:** args identical = True; single-split max|Δdice|=0.1669 (n_empty_pred_diff=16), 5-fold per-slice archives: fold1 r=1.000000, fold2 r=1.000000, fold3 r=1.000000, fold4 r=1.000000, fold5 r=1.000000
-
-| collapsed PANDA k-fold run | ρ (empty-GT) | q_empty | dice_all_empty1 | dice_pos_only |
-|---|---|---|---|---|
-| canonical_gradnorm | 0.9167 | 1.0000 | 0.9860 | 0.8324 |
-| g1_panda_mobilenet_v2 | 0.9167 | 1.0000 | 0.9860 | 0.8324 |
-| g1_panda_vgg16 | 0.9167 | 1.0000 | 0.9860 | 0.8324 |
-| g2_panda_mobilenet_v2 | 0.9167 | 0.9956 | 0.9854 | 0.8322 |
-| g2_panda_vgg16 | 0.9167 | 1.0000 | 0.9860 | 0.8324 |
-| g4_panda_isolate_gn | 0.9167 | 1.0000 | 0.9860 | 0.8324 |
-| g4_panda_isolate_lr | 0.9167 | 1.0000 | 0.9860 | 0.8324 |
-| g4_panda_lambda_10_1 | 0.9167 | 1.0000 | 0.9860 | 0.8324 |
-| g4_panda_lambda_1_1 | 0.9167 | 1.0000 | 0.9860 | 0.8324 |
-| g4_panda_lambda_1_10 | 0.9167 | 1.0000 | 0.9860 | 0.8324 |
-| g4_panda_lambda_5_1 | 0.9167 | 1.0000 | 0.9860 | 0.8324 |
-| g5_panda_nomacenko | 0.9167 | 1.0000 | 0.9860 | 0.8324 |
-| g5_panda_noskip | 0.9167 | 0.9964 | 0.9855 | 0.8324 |
 
 ## Macenko spectral/texture audit
 
@@ -111,4 +87,4 @@ Runs: 0 found · 0 complete (5/5 folds) · 0 partial
 
 
 ## Integrity
-2 input artifacts checksummed (sha256). Registry self-hash: `37508ea64eecff8402e0bbe47c10d1c914c8234e9e7cade9f31c078191297219`
+1 input artifacts checksummed (sha256). Registry self-hash: `25e2bd831006780cc96e5a379ca6c53a08c27d31f9a2d822a3228bab7f33d808`

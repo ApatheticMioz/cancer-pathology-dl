@@ -55,11 +55,31 @@ class GradNormBalancer(nn.Module):
         return torch.exp(self.log_weights.clamp(min=-self._log_clamp, max=self._log_clamp))
 
     def normalize_(self) -> None:
-        """Normalize weights so they sum to 2 (log-weights clamped)."""
+        """Project task weights onto the 2-sum simplex within ``[min_w, 2 - min_w]``."""
+        min_w = math.exp(-self._log_clamp)
         with torch.no_grad():
-            w = self.weights().clamp(min=1e-4)
-            w = w * (2.0 / w.sum().clamp(min=1e-4))
-            self.log_weights.copy_(w.log().clamp(min=-self._log_clamp, max=self._log_clamp))
+            shifted = self.log_weights - self.log_weights.max()
+            w = shifted.exp()
+            w = w * (2.0 / w.sum())
+            if w.numel() == 2:
+                if (w < min_w).any():
+                    min_idx = int(torch.argmin(w).item())
+                    w[min_idx] = min_w
+                    w[1 - min_idx] = 2.0 - min_w
+            else:
+                for _ in range(w.numel()):
+                    below = w < min_w
+                    if not below.any():
+                        break
+                    w = torch.where(below, torch.full_like(w, min_w), w)
+                    free = ~below
+                    if not free.any():
+                        break
+                    rem = 2.0 - float(w[below].sum().item())
+                    free_sum = float(w[free].sum().item())
+                    if free_sum > 0.0:
+                        w[free] = w[free] * (rem / free_sum)
+            self.log_weights.copy_(w.log())
 
     def set_initial_losses(self, seg_loss: torch.Tensor, cls_loss: torch.Tensor) -> None:
         """Record initial per-task losses for relative-rate computation."""

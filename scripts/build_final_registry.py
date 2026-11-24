@@ -45,13 +45,16 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import os
 import sys
 import time
+import warnings
 from pathlib import Path
 
 import numpy as np
 from scipy import stats
+from sklearn import metrics as skm
 
 ROOT = Path(__file__).resolve().parent.parent
 RESULTS = ROOT / "results"
@@ -128,8 +131,20 @@ def patient_of_tcga_case_id(cid: str) -> str:
     return str(cid)
 
 
-def cluster_ids(dataset: str, case_ids: np.ndarray) -> np.ndarray:
+def cluster_ids(
+    dataset: str,
+    case_ids: np.ndarray,
+    groups: np.ndarray | None = None,
+) -> np.ndarray:
     case_ids = np.asarray(case_ids, dtype=object)
+    if groups is not None:
+        g_arr = np.asarray(groups, dtype=object)
+        if (
+            g_arr.size == case_ids.size
+            and g_arr.size > 0
+            and all(g is not None and str(g) != "" for g in g_arr)
+        ):
+            return np.array([str(g) for g in g_arr])
     if dataset == "tcga":
         return np.array([patient_of_tcga_case_id(c) for c in case_ids])
     # image/patch-level datasets cluster at sample level (case_id)
@@ -215,15 +230,12 @@ def paired_bootstrap_ci_delta(
 def mcnemar_exact_midp(b: int, c: int) -> tuple[float, float]:
     """b = flipped arm->correct vs control-wrong, c = flipped control->correct.
     Exact two-sided binomial test with mid-p correction under H0: b~Bin(b+c, 0.5)."""
-    n = b + c
+    n = int(b) + int(c)
     if n == 0:
         return (float("nan"), float("nan"))
-    from math import comb
-    p05 = 0.5
-    p_two_sided = sum(comb(n, i) * p05 ** n for i in range(n + 1)
-                      if abs(i - n / 2) >= abs(b - n / 2))
-    p_mid = p_two_sided - 0.5 * comb(n, b) * p05 ** n
-    return (float(min(1.0, 2 * min(b, c) / n)), float(max(0.0, p_mid)))
+    p_two_sided = float(stats.binomtest(int(b), n, 0.5, alternative="two-sided").pvalue)
+    p_mid = p_two_sided - 0.5 * float(stats.binom.pmf(int(b), n, 0.5))
+    return (p_two_sided, float(max(0.0, p_mid)))
 
 
 # ---------------------------------------------------------------------------
@@ -245,7 +257,221 @@ def _load_fold_preds(fold_dir: Path) -> dict | None:
         "empty_gt": np.asarray(z["empty_gt"], dtype=bool),
         "empty_pred": np.asarray(z["empty_pred"], dtype=bool),
         "case_ids": np.asarray(z["case_ids"], dtype=object),
+        "groups": (np.asarray(z["groups"], dtype=object)
+                   if "groups" in z else None),
     }
+
+
+def _load_grad_log(fold_dir: Path) -> list[dict]:
+    gpath = fold_dir / "grad_log.jsonl"
+    if not gpath.is_file():
+        return []
+    records = []
+    for line in gpath.read_text().splitlines():
+        line = line.strip()
+        if line:
+            records.append(json.loads(line))
+    return records
+
+
+def _mean_finite(vals: list) -> float | None:
+    arr = [float(v) for v in vals if v is not None and np.isfinite(float(v))]
+    return float(np.mean(arr)) if arr else None
+
+
+def _mean_sd_finite(vals: list) -> tuple[float | None, float | None]:
+    arr = [float(v) for v in vals if v is not None and np.isfinite(float(v))]
+    if not arr:
+        return None, None
+    return float(np.mean(arr)), (float(np.std(arr, ddof=1)) if len(arr) > 1 else 0.0)
+
+
+def summarize_grad_logs(
+    grad_logs_by_fold: dict[int, list[dict]],
+    folds: dict[int, dict],
+) -> dict | None:
+    """Summarize grad_log.jsonl per epoch and overall across completed folds."""
+    all_recs: list[dict] = []
+    by_epoch: dict[int, list[dict]] = {}
+    final_w_seg_vals: list[float] = []
+    final_w_cls_vals: list[float] = []
+
+    for k in sorted(grad_logs_by_fold):
+        recs = grad_logs_by_fold[k]
+        if not recs:
+            continue
+        all_recs.extend(recs)
+        for rec in recs:
+            ep = int(rec.get("epoch", 0))
+            by_epoch.setdefault(ep, []).append(rec)
+        last = recs[-1]
+        fm = (folds.get(k, {}).get("metrics") or {})
+        ws = last.get("w_seg", fm.get("final_w_seg"))
+        wc = last.get("w_cls", fm.get("final_w_cls"))
+        if ws is not None:
+            final_w_seg_vals.append(float(ws))
+        if wc is not None:
+            final_w_cls_vals.append(float(wc))
+
+    if not all_recs:
+        return None
+
+    def _agg_block(recs: list[dict]) -> dict:
+        m_cls = _mean_finite([r.get("mean_norm_cls") for r in recs])
+        m_seg = _mean_finite([r.get("mean_norm_seg") for r in recs])
+        n_ratio = _mean_finite([r.get("norm_ratio") for r in recs])
+        if n_ratio is None and m_cls is not None and m_seg is not None and m_seg > 0.0:
+            n_ratio = float(m_cls / m_seg)
+        return {
+            "mean_cos_sim": _mean_finite([r.get("mean_cos_sim") for r in recs]),
+            "conflict_rate": _mean_finite([r.get("conflict_rate") for r in recs]),
+            "mean_norm_cls": m_cls,
+            "mean_norm_seg": m_seg,
+            "norm_ratio": n_ratio,
+        }
+
+    overall = _agg_block(all_recs)
+    overall["n_records"] = len(all_recs)
+    overall["final_w_seg"] = _mean_finite(final_w_seg_vals)
+    overall["final_w_cls"] = _mean_finite(final_w_cls_vals)
+
+    per_epoch = {}
+    for ep in sorted(by_epoch):
+        erecs = by_epoch[ep]
+        eblock = _agg_block(erecs)
+        eblock["n_folds"] = len(erecs)
+        eblock["w_seg"] = _mean_finite([r.get("w_seg") for r in erecs])
+        eblock["w_cls"] = _mean_finite([r.get("w_cls") for r in erecs])
+        per_epoch[str(ep)] = eblock
+
+    overall["per_epoch"] = per_epoch
+    return overall
+
+
+def _aggregate_classification(
+    folds: dict[int, dict],
+    y_true_all: np.ndarray,
+    y_pred_all: np.ndarray,
+    dataset: str,
+) -> dict:
+    fold_cls = [
+        (folds[k]["metrics"].get("final_test") or {}).get("classification") or {}
+        for k in sorted(folds)
+    ]
+    mean_acc, sd_acc = _mean_sd_finite([c.get("accuracy") for c in fold_cls])
+    mean_mf1, sd_mf1 = _mean_sd_finite([c.get("macro_f1") for c in fold_cls])
+    mean_wf1, sd_wf1 = _mean_sd_finite([c.get("weighted_f1") for c in fold_cls])
+    mean_qwk, sd_qwk = _mean_sd_finite([c.get("qwk") for c in fold_cls])
+
+    pcf_lists = [c["per_class_f1"] for c in fold_cls if c.get("per_class_f1")]
+    mean_pcf = (
+        [float(x) for x in np.mean(np.asarray(pcf_lists, dtype=np.float64), axis=0)]
+        if pcf_lists
+        else None
+    )
+
+    pooled_acc = pooled_mf1 = pooled_wf1 = pooled_qwk = None
+    pooled_pcf = pooled_cm = None
+
+    if y_true_all.size > 0 and y_pred_all.size == y_true_all.size:
+        n_cls_from_pcf = len(mean_pcf) if mean_pcf else 0
+        n_cls = max(
+            n_cls_from_pcf,
+            int(y_true_all.max(initial=0)) + 1,
+            int(y_pred_all.max(initial=0)) + 1,
+            2,
+        )
+        labels = list(range(n_cls))
+        pooled_acc = float((y_true_all == y_pred_all).mean())
+        pcf = skm.f1_score(y_true_all, y_pred_all, labels=labels, average=None, zero_division=0)
+        pooled_pcf = [float(x) for x in np.asarray(pcf, dtype=np.float64)]
+        pooled_mf1 = float(np.mean(pooled_pcf)) if pooled_pcf else 0.0
+        pooled_wf1 = float(
+            skm.f1_score(y_true_all, y_pred_all, labels=labels, average="weighted", zero_division=0)
+        )
+        pooled_cm = skm.confusion_matrix(y_true_all, y_pred_all, labels=labels).astype(int).tolist()
+
+        is_ordinal = (dataset == "panda") or any(c.get("qwk") is not None for c in fold_cls)
+        if is_ordinal:
+            try:
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore")
+                    q = float(skm.cohen_kappa_score(y_true_all, y_pred_all, weights="quadratic"))
+                pooled_qwk = q if math.isfinite(q) else None
+            except ValueError:
+                pooled_qwk = None
+
+    return {
+        "accuracy": pooled_acc if pooled_acc is not None else mean_acc,
+        "mean_accuracy": mean_acc,
+        "sd_accuracy": sd_acc,
+        "macro_f1": pooled_mf1 if pooled_mf1 is not None else mean_mf1,
+        "mean_macro_f1": mean_mf1,
+        "sd_macro_f1": sd_mf1,
+        "weighted_f1": pooled_wf1 if pooled_wf1 is not None else mean_wf1,
+        "mean_weighted_f1": mean_wf1,
+        "sd_weighted_f1": sd_wf1,
+        "per_class_f1": pooled_pcf if pooled_pcf is not None else mean_pcf,
+        "mean_per_class_f1": mean_pcf,
+        "qwk": pooled_qwk if pooled_qwk is not None else mean_qwk,
+        "mean_qwk": mean_qwk,
+        "sd_qwk": sd_qwk,
+        "confusion_matrix": pooled_cm,
+    }
+
+
+def _aggregate_disaggregated(
+    folds: dict[int, dict],
+    vd: np.ndarray,
+    vd0: np.ndarray,
+    vf: np.ndarray,
+    vegt: np.ndarray,
+    vepred: np.ndarray,
+) -> dict:
+    fold_dis = [
+        (folds[k]["metrics"].get("final_test") or {}).get("disaggregated") or {}
+        for k in sorted(folds)
+    ]
+    pooled_vals: dict[str, float | None] = {}
+    if vd.size > 0 and vegt.size == vd.size and vepred.size == vd.size:
+        n_egt = int(vegt.sum())
+        n_pos = int((~vegt).sum())
+        pooled_vals["dice_all_empty1"] = float(vd.mean())
+        pooled_vals["dice_all_empty0"] = float(vd0.mean()) if vd0.size == vd.size else None
+        pooled_vals["empty_gt_frac"] = float(n_egt / vd.size)
+        pooled_vals["empty_pred_frac"] = float(vepred.sum() / vd.size)
+        q_emp = float((vegt & vepred).sum() / n_egt) if n_egt > 0 else None
+        is_multiclass_fg = any("dice_fg_present" in d or "q_empty_fg" in d for d in fold_dis)
+        if is_multiclass_fg:
+            pooled_vals["q_empty_fg"] = q_emp
+            pooled_vals["q_empty"] = None
+            pooled_vals["dice_pos_only"] = None
+            vf_fin = vf[np.isfinite(vf)] if vf.size > 0 else np.asarray([], dtype=np.float64)
+            pooled_vals["dice_fg_present"] = float(vf_fin.mean()) if vf_fin.size > 0 else None
+        else:
+            pooled_vals["q_empty"] = q_emp
+            pooled_vals["dice_pos_only"] = float(vd[~vegt].mean()) if n_pos > 0 else None
+            pooled_vals["q_empty_fg"] = None
+            pooled_vals["dice_fg_present"] = None
+
+    out: dict = {}
+    keys = (
+        "dice_all_empty1",
+        "dice_all_empty0",
+        "dice_pos_only",
+        "q_empty",
+        "empty_gt_frac",
+        "empty_pred_frac",
+        "dice_fg_present",
+        "q_empty_fg",
+    )
+    for key in keys:
+        mean_k, sd_k = _mean_sd_finite([d.get(key) for d in fold_dis])
+        pval = pooled_vals.get(key)
+        out[key] = pval if pval is not None else mean_k
+        out[f"mean_{key}"] = mean_k
+        out[f"sd_{key}"] = sd_k
+    return out
 
 
 def run_metrics_from_folds(folds: dict[int, dict], npz: dict[int, dict], n_boot: int) -> dict:
@@ -267,45 +493,113 @@ def run_metrics_from_folds(folds: dict[int, dict], npz: dict[int, dict], n_boot:
         "sd_acc": float(np.std(fold_acc, ddof=1)) if len(fold_acc) > 1 else 0.0,
     }
 
+    dataset = "unknown"
+    for k in sorted(folds):
+        ds_k = (folds[k].get("metrics") or {}).get("dataset")
+        if ds_k:
+            dataset = ds_k
+            break
+
     # pooled outer-test cases across folds, with cluster ids
-    vals_d1, vals_fg, vals_acc = [], [], []
-    clusters_all = []
+    vals_d1, vals_d0, vals_fg, vals_acc = [], [], [], []
+    vals_yt, vals_yp, vals_egt, vals_epred = [], [], [], []
+    clusters_all, clusters_fg = [], []
     case_n = 0
     for k in sorted(npz):
         z = npz[k]
-        ds = (folds.get(k, {}).get("metrics", {}) or {}).get("dataset", "unknown")
+        ds = (folds.get(k, {}).get("metrics", {}) or {}).get("dataset", dataset)
+        cids = z["case_ids"]
+        clu_k = list(cluster_ids(ds, cids, z.get("groups"))) if len(cids) else []
         vals_d1 += list(z["dice_all1"])
+        vals_d0 += list(z["dice_all0"])
         if z["dice_fg"] is not None:
             vals_fg += list(z["dice_fg"])
+            clusters_fg += clu_k
+        vals_yt += list(z["y_true"])
+        vals_yp += list(z["y_pred"])
+        vals_egt += list(z["empty_gt"])
+        vals_epred += list(z["empty_pred"])
         vals_acc += list((z["y_true"] == z["y_pred"]).astype(float))
-        case_n += len(z["case_ids"])
-        if len(z["case_ids"]):
-            clusters_all += list(cluster_ids(ds, z["case_ids"]))
+        case_n += len(cids)
+        clusters_all += clu_k
+
+    clu = np.asarray(clusters_all)
+    vd = np.asarray(vals_d1, dtype=np.float64)
+    vd0 = np.asarray(vals_d0, dtype=np.float64)
+    vf = np.asarray(vals_fg, dtype=np.float64)
+    vegt = np.asarray(vals_egt, dtype=bool)
+    vepred = np.asarray(vals_epred, dtype=bool)
+    yt_all = np.asarray(vals_yt, dtype=np.int64)
+    yp_all = np.asarray(vals_yp, dtype=np.int64)
 
     if vals_d1:
-        clu = np.asarray(clusters_all)
-        vd = np.asarray(vals_d1, dtype=np.float64)
         lo, hi = cluster_bootstrap_ci(vd, clu, n_boot)
         out["pooled_dice"] = {"n": int(case_n), "mean": float(vd.mean()),
                               "bootstrap_ci95": [lo, hi]}
         if vals_fg:
-            vf = np.asarray(vals_fg, dtype=np.float64)
-            lo, hi = cluster_bootstrap_ci(vf, clu, n_boot)
-            out["pooled_dice_fg"] = {"n": int(vf.size), "mean": float(vf.mean()),
-                                     "bootstrap_ci95": [lo, hi]}
+            clu_fg = np.asarray(clusters_fg)
+            mask = np.isfinite(vf)
+            if mask.any():
+                lo, hi = cluster_bootstrap_ci(vf[mask], clu_fg[mask], n_boot)
+                out["pooled_dice_fg"] = {
+                    "n": int(mask.sum()),
+                    "mean": float(vf[mask].mean()),
+                    "bootstrap_ci95": [lo, hi],
+                }
+            else:
+                out["pooled_dice_fg"] = None
         if vals_acc:
             va = np.asarray(vals_acc, dtype=np.float64)
             lo, hi = cluster_bootstrap_ci(va, clu, n_boot)
             out["pooled_acc"] = {"n": int(va.size), "mean": float(va.mean()),
                                  "bootstrap_ci95": [lo, hi]}
+
+    out["classification"] = _aggregate_classification(folds, yt_all, yp_all, dataset)
+    out["disaggregated"] = _aggregate_disaggregated(folds, vd, vd0, vf, vegt, vepred)
     return out
+
+
+def _paired_metric_comparison(
+    arm_vals: np.ndarray,
+    ctrl_vals: np.ndarray,
+    clusters: np.ndarray,
+    n_boot: int,
+) -> dict | None:
+    """Compute paired mean/delta/Wilcoxon/bootstrap CI on finite matched entries."""
+    if arm_vals.size == 0 or arm_vals.size != ctrl_vals.size:
+        return None
+    valid = np.isfinite(arm_vals) & np.isfinite(ctrl_vals)
+    n_valid = int(valid.sum())
+    if n_valid == 0:
+        return None
+    a = arm_vals[valid]
+    c = ctrl_vals[valid]
+    cluv = clusters[valid]
+    diff = a - c
+    nd = int((diff != 0).sum())
+    w_res = None
+    if nd >= 10:
+        st, p = stats.wilcoxon(a, c)
+        w_res = {
+            "n_nonzero_diff": nd,
+            "stat": float(st),
+            "p": float(p),
+            "significant_at_0.05": bool(p <= ALPHA),
+        }
+    lo, hi = paired_bootstrap_ci_delta(a, c, cluv, n_boot)
+    return {
+        "n_valid": n_valid,
+        "mean_arm": float(a.mean()),
+        "mean_control": float(c.mean()),
+        "delta": float(diff.mean()),
+        "wilcoxon_signed_rank": w_res,
+        "delta_bootstrap_ci95": [lo, hi],
+    }
 
 
 def paired_comparison(run_a: dict, npz_a: dict[int, dict],
                       run_c: dict, npz_c: dict[int, dict], n_boot: int) -> dict:
     """Strictly paired comparison of arm vs control on matched outer-test cases."""
-    # `run_a` is the discovery entry {run_dir, folds, run_config, ...}: dataset
-    # comes from the fold metrics (which carry it), falling back to run_config.
     ds = run_a.get("dataset")
     if ds is None:
         ds = (run_a.get("run_config") or {}).get("dataset")
@@ -318,14 +612,16 @@ def paired_comparison(run_a: dict, npz_a: dict[int, dict],
     ds = ds or "unknown"
     out: dict = {"arm": run_a.get("run_id"), "control": run_c.get("run_id"),
                  "matched_pairs_by_fold": {}}
-    a_all: dict[str, list] = {"dice_fg": [], "dice_all1": [], "acc": [],
-                              "y_pred_a": [], "y_pred_c": [], "y_true": [],
-                              "clusters": [], "n_case": []}
+    a_all: dict[str, list] = {
+        "dice_fg_a": [], "dice_fg_c": [],
+        "dice_all1_a": [], "dice_all1_c": [],
+        "acc": [], "y_pred_a": [], "y_pred_c": [], "y_true": [],
+        "clusters": [],
+    }
     n_pairs = 0
     for k in sorted(set(npz_a) & set(npz_c)):
         za, zc = npz_a[k], npz_c[k]
         n = min(len(za["case_ids"]), len(zc["case_ids"]))
-        # verify identical case order (same outer-test split)
         same_order = np.array_equal(
             np.asarray(za["case_ids"], dtype=object)[:n],
             np.asarray(zc["case_ids"], dtype=object)[:n])
@@ -333,14 +629,19 @@ def paired_comparison(run_a: dict, npz_a: dict[int, dict],
         if not same_order:
             continue
         n_pairs += n
-        a_all["dice_fg"] += list(za["dice_fg"][:n]) if za["dice_fg"] is not None else []
-        a_all["dice_all1"] += list(za["dice_all1"][:n])
+        if za["dice_fg"] is not None and zc["dice_fg"] is not None:
+            a_all["dice_fg_a"] += list(za["dice_fg"][:n])
+            a_all["dice_fg_c"] += list(zc["dice_fg"][:n])
+        a_all["dice_all1_a"] += list(za["dice_all1"][:n])
+        a_all["dice_all1_c"] += list(zc["dice_all1"][:n])
         a_all["y_pred_a"] += list(za["y_pred"][:n])
         a_all["y_pred_c"] += list(zc["y_pred"][:n])
         a_all["y_true"] += list(za["y_true"][:n])
         a_all["acc"] += list((za["y_true"][:n] == za["y_pred"][:n]).astype(float))
-        a_all["n_case"] += list(range(n))
-        a_all["clusters"] += list(cluster_ids(ds, np.asarray(za["case_ids"], dtype=object)[:n]))
+        g_slice = za["groups"][:n] if za.get("groups") is not None else None
+        a_all["clusters"] += list(
+            cluster_ids(ds, np.asarray(za["case_ids"], dtype=object)[:n], g_slice)
+        )
 
     if n_pairs == 0:
         out["verdict"] = "no matched cases (npz missing or order mismatch)"
@@ -355,7 +656,7 @@ def paired_comparison(run_a: dict, npz_a: dict[int, dict],
     correct_a = ya == yt
     correct_c = yc == yt
     b = int((correct_a & ~correct_c).sum())   # arm saves
-    c = int((~correct_a & correct_c).sum())      # control saves
+    c = int((~correct_a & correct_c).sum())   # control saves
     mcc, mcp = mcnemar_exact_midp(b, c)
     acc_a = float(correct_a.mean())
     acc_c = float(correct_c.mean())
@@ -369,57 +670,21 @@ def paired_comparison(run_a: dict, npz_a: dict[int, dict],
                     "significant_at_0.05": (mcp <= ALPHA) if not np.isnan(mcp) else None},
     }
 
-    # 2) dice_fg paired Wilcoxon (nonzero-difference cases only; ties dropped
-    #    exactly as scipy does)
-    df = np.asarray(a_all["dice_fg"], dtype=np.float64)
-    dc = np.asarray([0.0] * 0)  # placeholder
-    if df.size == n_pairs:
-        # control dice_fg at same order
-        df_c = []
-        for k in sorted(set(npz_a) & set(npz_c)):
-            za, zc = npz_a[k], npz_c[k]
-            n = min(len(za["case_ids"]), len(zc["case_ids"]))
-            if np.array_equal(np.asarray(za["case_ids"], dtype=object)[:n],
-                              np.asarray(zc["case_ids"], dtype=object)[:n]) and zc["dice_fg"] is not None:
-                df_c += list(zc["dice_fg"][:n])
-        if len(df_c) == df.size:
-            diff = df - np.asarray(df_c, dtype=np.float64)
-            nd = int((diff != 0).sum())
-            if nd >= 10:
-                st, p = stats.wilcoxon(df, np.asarray(df_c, dtype=np.float64))
-                out["dice_fg"] = {
-                    "mean_arm": float(df.mean()), "mean_control": float(np.asarray(df_c).mean()),
-                    "delta": float(diff.mean()),
-                    "wilcoxon_signed_rank": {"n_nonzero_diff": nd, "stat": float(st),
-                                             "p": float(p),
-                                             "significant_at_0.05": bool(p <= ALPHA)},
-                }
-            lo, hi = paired_bootstrap_ci_delta(df, np.asarray(df_c), clu, n_boot)
-            out["dice_fg"]["delta_bootstrap_ci95"] = [lo, hi]
+    # 2) dice_fg paired Wilcoxon + bootstrap (finite pairs only; NaNs excluded)
+    df_a = np.asarray(a_all["dice_fg_a"], dtype=np.float64)
+    df_c = np.asarray(a_all["dice_fg_c"], dtype=np.float64)
+    if df_a.size == n_pairs and df_c.size == n_pairs:
+        res_fg = _paired_metric_comparison(df_a, df_c, clu, n_boot)
+        if res_fg is not None:
+            out["dice_fg"] = res_fg
 
-    # 3) dice_all_empty1 paired Wilcoxon + paired bootstrap
-    d1a = np.asarray(a_all["dice_all1"], dtype=np.float64)
-    d1c = []
-    for k in sorted(set(npz_a) & set(npz_c)):
-        za, zc = npz_a[k], npz_c[k]
-        n = min(len(za["case_ids"]), len(zc["case_ids"]))
-        if np.array_equal(np.asarray(za["case_ids"], dtype=object)[:n],
-                          np.asarray(zc["case_ids"], dtype=object)[:n]):
-            d1c += list(zc["dice_all1"][:n])
-    if len(d1c) == d1a.size and d1a.size >= 10:
-        diff = d1a - np.asarray(d1c, dtype=np.float64)
-        nd = int((diff != 0).sum())
-        if nd >= 10:
-            st, p = stats.wilcoxon(d1a, np.asarray(d1c, dtype=np.float64))
-            out["dice_all_empty1"] = {
-                "mean_arm": float(d1a.mean()), "mean_control": float(np.asarray(d1c).mean()),
-                "delta": float(diff.mean()),
-                "wilcoxon_signed_rank": {"n_nonzero_diff": nd, "stat": float(st),
-                                         "p": float(p),
-                                         "significant_at_0.05": bool(p <= ALPHA)},
-            }
-        lo, hi = paired_bootstrap_ci_delta(d1a, np.asarray(d1c), clu, n_boot)
-        out.setdefault("dice_all_empty1", {})["delta_bootstrap_ci95"] = [lo, hi]
+    # 3) dice_all_empty1 paired Wilcoxon + bootstrap
+    d1_a = np.asarray(a_all["dice_all1_a"], dtype=np.float64)
+    d1_c = np.asarray(a_all["dice_all1_c"], dtype=np.float64)
+    if d1_a.size == n_pairs and d1_c.size == n_pairs:
+        res_d1 = _paired_metric_comparison(d1_a, d1_c, clu, n_boot)
+        if res_d1 is not None:
+            out["dice_all_empty1"] = res_d1
     return out
 
 
@@ -453,24 +718,61 @@ def build_mock_campaign2(dirn: Path, n_cases: int = 40) -> list[str]:
                               1 - y_true)
             dice_fg = np.clip(rng.normal(0.45 + 0.10 * is_arm, 0.15, size=n), 0, 1)
             empty_gt = np.array([_bit(c) % 10 < 3 for c in case_ids], dtype=bool)
-            dice_all1 = np.where(empty_gt, 1.0, dice_fg)
+            empty_pred = rng.random(n) < 0.3
+            dice_all1 = np.where(empty_gt, np.where(empty_pred, 1.0, 0.0), dice_fg)
+            dice_all0 = np.where(empty_gt, 0.0, dice_fg)
+            per_sample_dice_fg = np.where(empty_gt, np.nan, dice_fg)
             z = {"y_true": y_true.astype(np.int64), "y_pred": y_pred.astype(np.int64),
                  "y_prob": rng.random((n, 2)).astype(np.float32),
                  "per_sample_dice_all1": dice_all1.astype(np.float32),
-                 "per_sample_dice_all0": np.where(empty_gt, 0.0, dice_fg).astype(np.float32),
-                 "per_sample_dice_fg": dice_fg.astype(np.float32),
-                 "empty_gt": empty_gt, "empty_pred": rng.random(n) < 0.3,
+                 "per_sample_dice_all0": dice_all0.astype(np.float32),
+                 "per_sample_dice_fg": per_sample_dice_fg.astype(np.float32),
+                 "empty_gt": empty_gt, "empty_pred": empty_pred,
                  "case_ids": np.array(case_ids, dtype=object),
-                 "groups": np.array([c.split("_")[2] for c in case_ids], dtype=object)}
+                 "groups": np.array([f"TCGA_TMO_{c.split('_')[2]}" for c in case_ids], dtype=object)}
             np.savez(fdir / "test_preds.npz", **z)
-            ft = {"loss": 1.1, "acc": float((y_true == y_pred).mean()),
-                  "dice": float(dice_all1.mean()), "n_test": n,
-                  "dice_all_empty1": float(dice_all1.mean()),
-                  "dice_fg_present": float(dice_fg.mean())}
+            pcf = [float(x) for x in skm.f1_score(y_true, y_pred, labels=[0, 1], average=None, zero_division=0)]
+            n_egt = int(empty_gt.sum())
+            n_pgt = n - n_egt
+            q_emp = float((empty_gt & empty_pred).sum() / n_egt) if n_egt > 0 else None
+            d_pos = float(dice_all1[~empty_gt].mean()) if n_pgt > 0 else None
+            d1_mean = float(dice_all1.mean())
+            egt_frac = float(n_egt / n)
+            ft = {
+                "loss": 1.1,
+                "acc": float((y_true == y_pred).mean()),
+                "dice": d1_mean,
+                "n_test": n,
+                "classification": {
+                    "accuracy": float((y_true == y_pred).mean()),
+                    "macro_f1": float(np.mean(pcf)),
+                    "weighted_f1": float(skm.f1_score(y_true, y_pred, labels=[0, 1], average="weighted", zero_division=0)),
+                    "per_class_f1": pcf,
+                    "confusion_matrix": skm.confusion_matrix(y_true, y_pred, labels=[0, 1]).astype(int).tolist(),
+                    "qwk": None,
+                },
+                "disaggregated": {
+                    "n_empty_gt": n_egt,
+                    "n_pos_gt": n_pgt,
+                    "empty_gt_frac": egt_frac,
+                    "empty_pred_frac": float(empty_pred.mean()),
+                    "q_empty": q_emp,
+                    "dice_all_empty1": d1_mean,
+                    "dice_all_empty0": float(dice_all0.mean()),
+                    "dice_pos_only": d_pos,
+                    "identity_max_err": (
+                        abs(d1_mean - (egt_frac * q_emp + (1.0 - egt_frac) * d_pos))
+                        if (0.0 < egt_frac < 1.0 and q_emp is not None and d_pos is not None)
+                        else None
+                    ),
+                },
+            }
             fm = {"run_id": run_id, "dataset": "tcga", "encoder": "vgg16",
                   "fold": fold, "k_folds": 2, "status": "completed",
-                  "task_mode": "joint" if not is_arm else "joint",
+                  "task_mode": "joint",
                   "grad_method": "static" if not is_arm else "pcgrad",
+                  "lambda_seg": 5.0, "lambda_cls": 1.0,
+                  "final_w_seg": 5.0, "final_w_cls": 1.0,
                   "img_size": 224, "batch_size": 32, "grad_accum": 1, "seed": 42,
                   "deterministic": True, "n_inner_train": 800, "n_inner_val": 90,
                   "n_outer_test": n, "best_monitor": 1.0, "best_epoch": 5,
@@ -485,11 +787,18 @@ def build_mock_campaign2(dirn: Path, n_cases: int = 40) -> list[str]:
                 "lambda_cls": 1.0, "img_size": 224, "batch_size": 32, "grad_accum": 1,
                 "epochs": 40, "patience": 8, "lr": 1e-4, "seed": 42,
                 "deterministic": True, "no_macenko": False, "no_skip_connections": False}, indent=1))
-            (fdir / "grad_log.jsonl").write_text(
-                "".join(json.dumps({"dataset": "tcga", "encoder": "vgg16", "fold": fold,
-                                    "epoch": e, "mean_cos_sim": float(rng.normal(0, 0.3)),
-                                    "conflict_rate": float(rng.random()), "n_probes": 20}) + "\n"
-                        for e in range(3)))
+            grad_rows = []
+            for e in range(1, 4):
+                n_cls = float(rng.uniform(0.5, 2.0))
+                n_seg = float(rng.uniform(1.0, 4.0))
+                grad_rows.append(json.dumps({
+                    "dataset": "tcga", "encoder": "vgg16", "fold": fold,
+                    "epoch": e, "mean_cos_sim": float(rng.normal(0, 0.3)),
+                    "conflict_rate": float(rng.random()), "n_probes": 20,
+                    "mean_norm_cls": n_cls, "mean_norm_seg": n_seg,
+                    "norm_ratio": n_cls / n_seg, "w_seg": 5.0, "w_cls": 1.0,
+                }) + "\n")
+            (fdir / "grad_log.jsonl").write_text("".join(grad_rows))
             (fdir / "epoch_log.jsonl").write_text(
                 "".join(json.dumps({"epoch": e, "val_loss": 1.0 / (e + 1)}) + "\n"
                         for e in range(1, 6)))
@@ -505,7 +814,12 @@ def build_mock_campaign2(dirn: Path, n_cases: int = 40) -> list[str]:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--campaign-dir", type=Path, default=C2_DEFAULT)
-    ap.add_argument("--reconciled", type=Path, default=RESULTS / "campaign1_reconciled.json")
+    ap.add_argument(
+        "--reconciled",
+        type=Path,
+        default=None,
+        help="Optional legacy Campaign I reconciled JSON (omitted by default).",
+    )
     ap.add_argument("--spectral", type=Path, default=RESULTS / "macenko_spectral_audit.json")
     ap.add_argument("--out", type=Path, default=RESULTS / "final_registry.json")
     ap.add_argument("--md-out", type=Path, default=RESULTS / "final_summary_for_writer.md")
@@ -529,7 +843,7 @@ def main() -> int:
 
     # ---- optional upstream inputs ----
     reconciled = None
-    if args.reconciled.is_file():
+    if args.reconciled is not None and args.reconciled.is_file():
         reconciled = load_json(args.reconciled)
         checksums[rel(args.reconciled)] = sha256_file(args.reconciled)
     spectral = None
@@ -541,12 +855,13 @@ def main() -> int:
     run_dirs = discover_runs(c2dir)
     runs_out: dict[str, dict] = {}
     npz_cache: dict[str, dict[int, dict]] = {}
+    grad_log_cache: dict[str, dict[int, list[dict]]] = {}
     for rd in run_dirs:
         run_id = rd.name
         fold_dirs = sorted((p for p in rd.glob("fold_*") if p.is_dir()),
                            key=lambda p: int(p.name.split("_")[-1]) if p.name.split("_")[-1].isdigit() else -1)
         runs_out[run_id] = {"run_dir": rel(rd),
-                            "folds": {}, "npz": {}, "status": "incomplete"}
+                            "folds": {}, "npz": {}, "grad_logs": {}, "status": "incomplete"}
         rcfg = rd / "run_config.json"
         if rcfg.is_file():
             runs_out[run_id]["run_config"] = load_json(rcfg)
@@ -563,10 +878,19 @@ def main() -> int:
             runs_out[run_id]["folds"][k] = {"metrics": fm,
                                             "dir": rel(fd)}
             checksums[rel(fm_path)] = sha256_file(fm_path)
-            # run_config lives at the fold level (src/training.py writes it per fold)
+            # run_config lives at the fold level (src/campaign2.py writes it per fold)
             fcfg = fd / "run_config.json"
-            if fcfg.is_file() and "run_config" not in runs_out[run_id]:
-                runs_out[run_id]["run_config"] = load_json(fcfg)
+            if fcfg.is_file():
+                checksums[rel(fcfg)] = sha256_file(fcfg)
+                if "run_config" not in runs_out[run_id]:
+                    runs_out[run_id]["run_config"] = load_json(fcfg)
+            elog = fd / "epoch_log.jsonl"
+            if elog.is_file():
+                checksums[rel(elog)] = sha256_file(elog)
+            glog = fd / "grad_log.jsonl"
+            if glog.is_file():
+                checksums[rel(glog)] = sha256_file(glog)
+                runs_out[run_id]["grad_logs"][k] = _load_grad_log(fd)
             z = _load_fold_preds(fd)
             if z is not None:
                 npz_path = fd / "test_preds.npz"
@@ -584,8 +908,12 @@ def main() -> int:
     # ---- per-run analysis ----
     for run_id, r in runs_out.items():
         npz_cache[run_id] = r.pop("npz", {})
+        grad_log_cache[run_id] = r.pop("grad_logs", {})
         if r["folds"]:
             r["stats"] = run_metrics_from_folds(r["folds"], npz_cache[run_id], n_boot)
+        gsum = summarize_grad_logs(grad_log_cache[run_id], r["folds"])
+        if gsum is not None:
+            r["grad_log"] = gsum
 
     # ---- paired comparisons vs declared controls ----
     comparisons: dict[str, dict] = {}
@@ -602,6 +930,13 @@ def main() -> int:
             r, npz_cache[run_id], runs_out[ctrl_id], npz_cache[ctrl_id], n_boot)
 
     # ---- assemble registry ----
+    inputs_meta: dict[str, str | None] = {
+        "macenko_spectral_audit": (rel(args.spectral) if spectral else None),
+        "campaign2_dir": rel(c2dir) if c2dir != C2_DEFAULT else str(c2dir),
+    }
+    if reconciled is not None:
+        inputs_meta["campaign1_reconciled"] = rel(args.reconciled)
+
     registry: dict = {
         "campaign": "final_registry",
         "generated": time.strftime("%Y-%m-%dT%H:%M:%S"),
@@ -611,14 +946,8 @@ def main() -> int:
                       "paired_tests": ["exact McNemar (mid-p) on y_pred arm vs control",
                                        "paired Wilcoxon signed-rank on dice_fg / dice_all_empty1",
                                        "paired cluster bootstrap CI of Delta (10k)"]},
-        "inputs": {
-            "campaign1_reconciled": (rel(args.reconciled)
-                                     if reconciled else None),
-            "macenko_spectral_audit": (rel(args.spectral)
-                                       if spectral else None),
-            "campaign2_dir": rel(c2dir) if c2dir != C2_DEFAULT else str(c2dir),
-        },
-        "campaign1": reconciled,
+        "inputs": inputs_meta,
+        **({"campaign1": reconciled} if reconciled is not None else {}),
         "macenko_spectral_audit": spectral,
         "campaign2": {
             "n_runs_found": len(run_dirs),
@@ -650,6 +979,26 @@ def main() -> int:
 # markdown summary for the writer
 # ---------------------------------------------------------------------------
 
+def _fmt(val, spec: str = ".4f") -> str:
+    """Format numeric value safely, returning ``'n/a'`` for None or non-finite."""
+    if val is None:
+        return "n/a"
+    try:
+        f = float(val)
+    except (TypeError, ValueError):
+        return "n/a"
+    if not np.isfinite(f):
+        return "n/a"
+    return format(f, spec)
+
+
+def _ci_pair(ci) -> tuple[float, float]:
+    """Safely unpack a 2-element CI list/tuple, falling back to (nan, nan)."""
+    if isinstance(ci, (list, tuple)) and len(ci) >= 2:
+        return (ci[0], ci[1])
+    return (float("nan"), float("nan"))
+
+
 def write_md(out: Path, reg: dict, n_boot: int) -> None:
     L: list[str] = []
     L.append("# Final registry — summary for the paper writer\n")
@@ -679,11 +1028,11 @@ def write_md(out: Path, reg: dict, n_boot: int) -> None:
         if f32:
             ss = f32.get("single_split", {})
             L.append(f"- **Runs 03 vs 20 forensics:** args identical = {f32.get('args_identical_between_bundles')}; "
-                     f"single-split max|Δdice|={ss.get('max_abs_dice_diff'):.4g} "
+                     f"single-split max|Δdice|={_fmt(ss.get('max_abs_dice_diff'), '.4g')} "
                      f"(n_empty_pred_diff={ss.get('n_empty_pred_diff')}), "
                      f"5-fold per-slice archives: "
                      + ", ".join(
-                        ("fold%d r=%s" % (fr["fold"], ("%.6f" % fr["dice_corr"]) if fr.get("dice_corr") is not None else "MISSING"))
+                        f"fold{fr['fold']} r={_fmt(fr.get('dice_corr'), '.6f')}"
                         for fr in f32.get("folds_5x", [])))
         L.append("\n| collapsed PANDA k-fold run | ρ (empty-GT) | q_empty | dice_all_empty1 | dice_pos_only |")
         L.append("|---|---|---|---|---|")
@@ -701,7 +1050,7 @@ def write_md(out: Path, reg: dict, n_boot: int) -> None:
             d1 = sum(x["dice_all_empty1"] * x["n"] for x in folds) / n_all
             dpos = sum(x["dice_pos_only"] * (x["n"] - x["n_empty_gt"]) for x in folds) / max(1, n_all - sum(x["n_empty_gt"] for x in folds))
             qe = sum(x["q_empty"] * x["n_empty_gt"] for x in folds) / max(1, sum(x["n_empty_gt"] for x in folds))
-            L.append(f"| {fam.replace('kfold_', '')} | {rho:.4f} | {qe:.4f} | {d1:.4f} | {dpos:.4f} |")
+            L.append(f"| {fam.replace('kfold_', '')} | {_fmt(rho)} | {_fmt(qe)} | {_fmt(d1)} | {_fmt(dpos)} |")
 
     # ---- macenko ----
     sp = reg.get("macenko_spectral_audit")
@@ -715,33 +1064,45 @@ def write_md(out: Path, reg: dict, n_boot: int) -> None:
             for m, v in s.items():
                 if m == "n_pairs":
                     continue
-                p = v["wilcoxon_p"]
-                ps = f"{p:.1e}" if p is not None else "n/a"
-                rel = v["median_rel_pct_change"]
-                L.append(f"| {sname} | {v['n']} | {m} | {v['raw_mean']:.4g} | {v['mac_mean']:.4g} "
-                         f"| {rel if rel is None else round(rel, 2)} | {ps} | {v['cohen_dz']:.3f} |")
+                p = v.get("wilcoxon_p")
+                ps = _fmt(p, ".1e")
+                rel_v = v.get("median_rel_pct_change")
+                L.append(f"| {sname} | {v.get('n')} | {m} | {_fmt(v.get('raw_mean'), '.4g')} | {_fmt(v.get('mac_mean'), '.4g')} "
+                         f"| {rel_v if rel_v is None else round(rel_v, 2)} | {ps} | {_fmt(v.get('cohen_dz'), '.3f')} |")
 
     # ---- campaign2 ----
     c2 = reg.get("campaign2", {})
-    L.append(f"\n## Campaign II (controlled, inner_val_outer_test)\n")
+    L.append("\n## Campaign II (controlled, inner_val_outer_test)\n")
     L.append(f"Runs: {c2.get('n_runs_found')} found · {c2.get('n_complete')} complete (5/5 folds) · "
              f"{c2.get('n_partial')} partial\n")
     if c2.get("runs"):
-        L.append("| run_id | control | status | dice (fold mean±SD) | acc | pooled dice [95% CI] | pooled dice_fg |")
-        L.append("|---|---|---|---|---|---|---|")
+        L.append("| run_id | control | status | dice (fold mean±SD) | acc | macro_f1 | qwk | pooled dice [95% CI] | pooled dice_fg | cos_sim (conflict) |")
+        L.append("|---|---|---|---|---|---|---|---|---|---|")
         for run_id in sorted(c2["runs"]):
             r = c2["runs"][run_id]
             st = r.get("stats") or {}
-            ci = st.get("pooled_dice", {}).get("bootstrap_ci95")
-            fgi = st.get("pooled_dice_fg", {})
-            L.append(
-                f"| {run_id} | {r.get('run_config', {}).get('control_id')} | {r.get('status')} "
-                f"| {st.get('mean_dice')}±{st.get('sd_dice')} "
-                f"| {st.get('mean_acc')} "
-                f"| {st.get('pooled_dice', {}).get('mean')} [{ci[0]:.4f}, {ci[1]:.4f}] "
-                f"| {fgi.get('mean')} [{fgi.get('bootstrap_ci95', [float('nan')])[0]:.4f}, "
-                f"{fgi.get('bootstrap_ci95', [float('nan')])[1]:.4f}]"
-                if ci else f"| {run_id} | {r.get('run_config', {}).get('control_id')} | {r.get('status')} | — | — | — | — |")
+            pd = st.get("pooled_dice") or {}
+            ci_lo, ci_hi = _ci_pair(pd.get("bootstrap_ci95"))
+            fgi = st.get("pooled_dice_fg") or {}
+            fg_lo, fg_hi = _ci_pair(fgi.get("bootstrap_ci95"))
+            cls_s = st.get("classification") or {}
+            glog = r.get("grad_log") or {}
+            ctrl = (r.get("run_config") or {}).get("control_id")
+            if st:
+                L.append(
+                    f"| {run_id} | {ctrl} | {r.get('status')} "
+                    f"| {_fmt(st.get('mean_dice'))}±{_fmt(st.get('sd_dice'))} "
+                    f"| {_fmt(st.get('mean_acc'))} "
+                    f"| {_fmt(cls_s.get('macro_f1'))} "
+                    f"| {_fmt(cls_s.get('qwk'))} "
+                    f"| {_fmt(pd.get('mean'))} [{_fmt(ci_lo)}, {_fmt(ci_hi)}] "
+                    f"| {_fmt(fgi.get('mean'))} [{_fmt(fg_lo)}, {_fmt(fg_hi)}] "
+                    f"| {_fmt(glog.get('mean_cos_sim'), '.3f')} ({_fmt(glog.get('conflict_rate'), '.2f')}) |"
+                )
+            else:
+                L.append(
+                    f"| {run_id} | {ctrl} | {r.get('status')} | — | — | — | — | — | — | — |"
+                )
     if c2.get("paired_comparisons"):
         L.append("\n### Paired comparisons vs declared controls\n")
         L.append("| arm | control | Δacc [95% CI] | McNemar p (mid-p) | Δdice_fg [95% CI] | Wilcoxon p |")
@@ -751,18 +1112,19 @@ def write_md(out: Path, reg: dict, n_boot: int) -> None:
             if "no matched" in cp.get("verdict", ""):
                 L.append(f"| {run_id} | {cp.get('control')} | {cp.get('verdict')} | — | — | — |")
                 continue
-            cls = cp.get("classification", {})
-            mc = cls.get("mcnemar", {})
-            dfg = cp.get("dice_fg", {})
-            w = dfg.get("wilcoxon_signed_rank", {})
+            cls = cp.get("classification") or {}
+            mc = cls.get("mcnemar") or {}
+            cls_lo, cls_hi = _ci_pair(cls.get("delta_acc_bootstrap_ci95"))
+            dfg = cp.get("dice_fg") or {}
+            dfg_lo, dfg_hi = _ci_pair(dfg.get("delta_bootstrap_ci95"))
+            w = dfg.get("wilcoxon_signed_rank") or {}
             L.append(
-                f"| {cp['arm']} | {cp['control']} "
-                f"| {cls.get('delta_acc'):.4f} [{cls.get('delta_acc_bootstrap_ci95', [float('nan')])[0]:.4f}, "
-                f"{cls.get('delta_acc_bootstrap_ci95', [float('nan')])[1]:.4f}] "
-                f"| {mc.get('p_mid'):.2e} (b={mc.get('b_arm_saves')}, c={mc.get('c_control_saves')}) "
-                f"| {dfg.get('delta'):.4f} [{dfg.get('delta_bootstrap_ci95', [float('nan')])[0]:.4f}, "
-                f"{dfg.get('delta_bootstrap_ci95', [float('nan')])[1]:.4f}] "
-                f"| {w.get('p', float('nan')):.2e} |")
+                f"| {cp.get('arm', run_id)} | {cp.get('control')} "
+                f"| {_fmt(cls.get('delta_acc'))} [{_fmt(cls_lo)}, {_fmt(cls_hi)}] "
+                f"| {_fmt(mc.get('p_mid'), '.2e')} (b={mc.get('b_arm_saves', 'n/a')}, c={mc.get('c_control_saves', 'n/a')}) "
+                f"| {_fmt(dfg.get('delta'))} [{_fmt(dfg_lo)}, {_fmt(dfg_hi)}] "
+                f"| {_fmt(w.get('p'), '.2e')} |"
+            )
 
     # ---- checksums ----
     n_ck = len(reg.get("input_checksums_sha256", {}))

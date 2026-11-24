@@ -46,9 +46,11 @@ from src.config import (
     REPRO_DISABLE_CUDNN,
     REPRO_SUMMARY_FILE,
     REQUIRED_MATRIX,
+    RESULTS_DIR,
 )
+from src.campaign2 import foreground_classes_for, run_campaign2_fold
 from src.data import load_dataset_bundle, make_group_kfold_splits
-from src.training import train_kfold_cv, train_single_run, train_campaign2_fold
+from src.training import train_kfold_cv, train_single_run
 from src.utils import atomic_json_write, fmt_seconds, now_iso
 
 logger = logging.getLogger(__name__)
@@ -486,6 +488,8 @@ def _campaign2_run(
     run_dir = campaign_dir / run_id
     run_dir.mkdir(parents=True, exist_ok=True)
 
+    fg_classes = foreground_classes_for(dataset, meta["seg_classes"])
+
     def _run_config(fold_idx: int) -> dict:
         return {
             "campaign": "campaign2_controlled",
@@ -500,8 +504,10 @@ def _campaign2_run(
             "seg_loss": getattr(args, "seg_loss", "default"),
             "grad_method": getattr(args, "grad_method", "static"),
             "eval_protocol": "inner_val_outer_test",
+            "foreground_classes": fg_classes,
             "lambda_seg": float(args.lambda_seg),
             "lambda_cls": float(args.lambda_cls),
+            "gradnorm_alpha": float(args.gradnorm_alpha) if args.gradnorm_alpha is not None else None,
             "use_gradnorm": bool(args.use_gradnorm),
             "gradnorm_mode": getattr(args, "gradnorm_mode", "parameterized"),
             "img_size": int(getattr(args, "img_size", None) or meta["img_size"]),
@@ -521,7 +527,7 @@ def _campaign2_run(
     fold_results: list[dict] = []
     for fold_idx in target_folds:
         outer_tr, outer_te = splits[fold_idx]
-        fc = train_campaign2_fold(
+        fc = run_campaign2_fold(
             dataset=dataset,
             encoder=encoder,
             bundle=bundle,
@@ -561,6 +567,7 @@ def _campaign2_run(
         "grad_method": getattr(args, "grad_method", "static"),
         "lambda_seg": float(args.lambda_seg),
         "lambda_cls": float(args.lambda_cls),
+        "gradnorm_alpha": float(args.gradnorm_alpha) if args.gradnorm_alpha is not None else None,
         "img_size": int(getattr(args, "img_size", None) or meta["img_size"]),
         "batch_size": int(args.batch_size),
         "grad_accum": int(getattr(args, "grad_accum", 1)),
@@ -694,6 +701,56 @@ def run_reproduction(args: argparse.Namespace) -> dict:
             return [_jsonable_paths(v) for v in x]
         return x
 
+    is_c2 = getattr(args, "eval_protocol", "legacy") == "inner_val_outer_test"
+    protected_c2_summaries: set[Path] = set()
+    if is_c2:
+        c2_dir = Path(args.campaign_dir) if getattr(args, "campaign_dir", None) else RESULTS_DIR / "campaign2_controlled"
+        protected_c2_summaries = {
+            (c2_dir / (getattr(args, "run_id", None) or f"{d}_{e}") / "summary.json").resolve()
+            for d, e in runs
+        }
+    write_repro_summary = not (is_c2 and summary_path.resolve() in protected_c2_summaries)
+
+    def _stamped_args_dict() -> dict:
+        return {
+            "datasets": datasets,
+            "encoders": encoders,
+            "phase": args.phase,
+            "eval_protocol": getattr(args, "eval_protocol", "legacy"),
+            "task_mode": getattr(args, "task_mode", "joint"),
+            "seg_loss": getattr(args, "seg_loss", "default"),
+            "grad_method": getattr(args, "grad_method", "static"),
+            "img_size": getattr(args, "img_size", None),
+            "grad_accum": int(getattr(args, "grad_accum", 1)),
+            "k_folds": args.k_folds,
+            "fold": args.fold,
+            "epochs": args.epochs,
+            "patience": args.patience,
+            "batch_size": args.batch_size,
+            "lr": args.lr,
+            "lambda_seg": args.lambda_seg,
+            "lambda_cls": args.lambda_cls,
+            "gradnorm_alpha": args.gradnorm_alpha,
+            "use_gradnorm": args.use_gradnorm,
+            # GradNorm formulation (parameterized vs canonical). Stamped so
+            # canonical runs are distinguishable in the summary and map to
+            # their own deterministic run paths (distinct run_label).
+            "gradnorm_mode": args.gradnorm_mode,
+            # PROTOCOL parameters (paper §4.1): global grad-norm clip and
+            # GradNorm log-weight clamp. Stamped so the exact stabilizer
+            # settings used by this run are auditable.
+            "grad_clip_max_norm": GRAD_CLIP_MAX_NORM,
+            "gradnorm_weight_clamp": GRADNORM_WEIGHT_CLAMP,
+            "num_workers": args.num_workers,
+            "cache_size": args.cache_size,
+            "compile": args.compile,
+            "no_skip_connections": args.no_skip_connections,
+            "no_macenko": args.no_macenko,
+            "seed": args.seed,
+            "deterministic": bool(getattr(args, "deterministic", False)),
+            "save_best_pt": bool(getattr(args, "save_best_pt", False)),
+        }
+
     for i, (dataset, encoder) in enumerate(runs, start=1):
         run_key = f"{dataset}_{encoder}"
         run_label = args.run_label or run_key
@@ -766,42 +823,14 @@ def run_reproduction(args: argparse.Namespace) -> dict:
             "phase": args.phase,
             "device": device,
             "hardware": hardware,
-            "args": {
-                "datasets": datasets,
-                "encoders": encoders,
-                "phase": args.phase,
-                "k_folds": args.k_folds,
-                "fold": args.fold,
-                "epochs": args.epochs,
-                "patience": args.patience,
-                "batch_size": args.batch_size,
-                "lr": args.lr,
-                "lambda_seg": args.lambda_seg,
-                "lambda_cls": args.lambda_cls,
-                "gradnorm_alpha": args.gradnorm_alpha,
-                "use_gradnorm": args.use_gradnorm,
-                # GradNorm formulation (parameterized vs canonical). Stamped so
-                # canonical runs are distinguishable in the summary and map to
-                # their own deterministic run paths (distinct run_label).
-                "gradnorm_mode": args.gradnorm_mode,
-                # PROTOCOL parameters (paper §4.1): global grad-norm clip and
-                # GradNorm log-weight clamp. Stamped so the exact stabilizer
-                # settings used by this run are auditable.
-                "grad_clip_max_norm": GRAD_CLIP_MAX_NORM,
-                "gradnorm_weight_clamp": GRADNORM_WEIGHT_CLAMP,
-                "num_workers": args.num_workers,
-                "cache_size": args.cache_size,
-                "compile": args.compile,
-                "no_skip_connections": args.no_skip_connections,
-                "no_macenko": args.no_macenko,
-                "seed": args.seed,
-            },
+            "args": _stamped_args_dict(),
             "runs": run_results,
         }
         # fold_results carry ``fold_dir`` PosixPath objects (from
         # train_campaign2_fold); convert them to str so the JSON write at
         # main.py:790 cannot fail with "PosixPath is not JSON serializable".
-        atomic_json_write(summary_path, _jsonable_paths(checkpoint_summary))
+        if write_repro_summary:
+            atomic_json_write(summary_path, _jsonable_paths(checkpoint_summary))
 
     total_sec = time.time() - start_wall
 
@@ -852,38 +881,13 @@ def run_reproduction(args: argparse.Namespace) -> dict:
         "hardware": hardware,
         "duration_sec": float(total_sec),
         "duration_hms": fmt_seconds(total_sec),
-        "args": {
-            "datasets": datasets,
-            "encoders": encoders,
-            "phase": args.phase,
-            "k_folds": args.k_folds,
-            "fold": args.fold,
-            "epochs": args.epochs,
-            "patience": args.patience,
-            "batch_size": args.batch_size,
-            "lr": args.lr,
-            "lambda_seg": args.lambda_seg,
-            "lambda_cls": args.lambda_cls,
-            "gradnorm_alpha": args.gradnorm_alpha,
-            "use_gradnorm": args.use_gradnorm,
-            # GradNorm formulation (parameterized vs canonical).
-            "gradnorm_mode": args.gradnorm_mode,
-            # PROTOCOL parameters (paper §4.1): global grad-norm clip and
-            # GradNorm log-weight clamp.
-            "grad_clip_max_norm": GRAD_CLIP_MAX_NORM,
-            "gradnorm_weight_clamp": GRADNORM_WEIGHT_CLAMP,
-            "num_workers": args.num_workers,
-            "cache_size": args.cache_size,
-            "compile": args.compile,
-            "no_skip_connections": args.no_skip_connections,
-            "no_macenko": args.no_macenko,
-            "seed": args.seed,
-        },
+        "args": _stamped_args_dict(),
         "runs": run_results,
         "table": table,
     }
 
-    atomic_json_write(summary_path, final_summary)
+    if write_repro_summary:
+        atomic_json_write(summary_path, _jsonable_paths(final_summary))
 
     logger.info("\nFinal metrics")
     logger.info("Dataset  Encoder         Acc(%)             Dice(%)")
@@ -934,16 +938,17 @@ def main() -> int:
     # 'static' and 'pcgrad' are standalone (no GradNorm) — 'pcgrad' is handled
     # directly in the training loop (shared-encoder projection).
     grad_method = getattr(args, "grad_method", "static")
-    if grad_method == "gradnorm_param":
+    if grad_method in ("gradnorm_param", "gradnorm_canon"):
         args.use_gradnorm = True
-        args.gradnorm_mode = "parameterized"
+        args.gradnorm_mode = (
+            "parameterized" if grad_method == "gradnorm_param" else "canonical"
+        )
         if args.gradnorm_alpha is None or args.gradnorm_alpha == 0.0:
             args.gradnorm_alpha = 1.5
-        logger.info("--grad-method gradnorm_param: GradNorm enabled (parameterized, alpha=%g)", args.gradnorm_alpha)
-    elif grad_method == "gradnorm_canon":
-        args.use_gradnorm = True
-        args.gradnorm_mode = "canonical"
-        logger.info("--grad-method gradnorm_canon: GradNorm enabled (canonical)")
+        logger.info(
+            "--grad-method %s: GradNorm enabled (%s, alpha=%g)",
+            grad_method, args.gradnorm_mode, args.gradnorm_alpha,
+        )
     # 'static' / 'pcgrad': leave use_gradnorm at the phase/flag default (no GradNorm).
 
     # GradNorm requires create_graph=True (double-backward), which is incompatible

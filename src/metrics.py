@@ -16,6 +16,17 @@ import torch
 import torch.nn.functional as F
 
 
+def _prepare_multiclass_pred_target(
+    seg_pred: torch.Tensor,
+    seg_target: torch.Tensor,
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Convert multi-class logits to label map and squeeze singleton channel on targets."""
+    pred = torch.argmax(seg_pred, dim=1)
+    if seg_target.ndim == 4 and seg_target.size(1) == 1:
+        seg_target = seg_target.squeeze(1)
+    return pred, seg_target
+
+
 def dice_coefficient(
     seg_pred: torch.Tensor,
     seg_target: torch.Tensor,
@@ -46,7 +57,7 @@ def dice_coefficient(
         )
         return float(scores.mean().item())
 
-    pred = torch.argmax(seg_pred, dim=1)
+    pred, seg_target = _prepare_multiclass_pred_target(seg_pred, seg_target)
     scores = []
     for c in range(seg_classes):
         p = (pred == c).float()
@@ -98,7 +109,7 @@ def dice_coefficient_per_sample(
         )
 
     # Multi-class: per-sample = mean over classes of that sample's per-class dice.
-    pred = torch.argmax(seg_pred, dim=1)
+    pred, seg_target = _prepare_multiclass_pred_target(seg_pred, seg_target)
     batch = seg_pred.size(0)
     per_sample = torch.zeros(batch, dtype=torch.float32, device=seg_pred.device)
     for c in range(seg_classes):
@@ -145,7 +156,7 @@ def positive_slice_dice(
         return float(scores.mean().item())
 
     # Multi-class: compute foreground-only dice (classes >= 1)
-    pred = torch.argmax(seg_pred, dim=1)
+    pred, seg_target = _prepare_multiclass_pred_target(seg_pred, seg_target)
     scores = []
     for c in range(1, seg_classes):
         p = (pred == c).float()
@@ -178,7 +189,7 @@ def iou_coefficient(
         )
         return float(scores.mean().item())
 
-    pred = torch.argmax(seg_pred, dim=1)
+    pred, seg_target = _prepare_multiclass_pred_target(seg_pred, seg_target)
     scores = []
     for c in range(seg_classes):
         p = (pred == c).float()
@@ -356,7 +367,7 @@ def compute_disaggregated_dice(
                 torch.where(
                     (p.sum() + t.sum()) > 0,
                     (2.0 * (p * t).sum()) / ((p.sum() + t.sum()) + eps),
-                    torch.tensor(0.0),
+                    torch.zeros((), device=pred.device),
                 ).item()
             )
             vals.append(d)
@@ -539,7 +550,14 @@ def compute_classification_metrics(
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore", UserWarning)
                 warnings.simplefilter("ignore")
-                qwk = float(skm.cohen_kappa_score(y_true, y_pred, weights="quadratic"))
+                qwk = float(
+                    skm.cohen_kappa_score(
+                        y_true,
+                        y_pred,
+                        labels=list(range(num_classes)),
+                        weights="quadratic",
+                    )
+                )
             if not math.isfinite(qwk):
                 qwk = None
         except ValueError:

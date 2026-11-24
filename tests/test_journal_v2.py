@@ -32,17 +32,30 @@ import torch.nn as nn
 import torch.optim as optim
 from torch.utils.data import DataLoader
 
+from src.campaign2 import (
+    compute_test_disaggregated,
+    foreground_classes_for,
+    make_inner_val_split,
+    run_campaign2_fold,
+)
+from src.losses import (
+    BCEDiceLoss,
+    FocalTverskyLoss,
+    SoftDiceLoss,
+    build_seg_criterion,
+)
 from src.metrics import (
     compute_classification_metrics,
     compute_disaggregated_dice,
 )
-from src.models import MultiTaskUNet, pcgrad_project
-from src.training import (
-    FocalTverskyLoss,
-    SoftDiceLoss,
-    _compute_test_disaggregated,
-    build_seg_criterion,
-    make_inner_val_split,
+from src.models import MultiTaskUNet
+from src.optimization import (
+    GradNormCanonicalController,
+    GradNormParamController,
+    pcgrad_project,
+    probe_shared_gradients,
+    shared_encoder_params,
+    shared_grad_anchor_param,
 )
 from src.utils import atomic_json_write
 
@@ -674,9 +687,9 @@ def test_build_seg_criterion_bce_dice_multiclass_raises():
 
 
 def test_soft_dice_loss_binary_float32():
-    c = SoftDiceLoss(num_classes=1)
+    c = SoftDiceLoss(seg_classes=1)
     logits = torch.randn(2, 1, 8, 8, dtype=torch.float64)  # input precision agnostic
-    tgt = torch.zeros(2, 1, 8, 8); tgt[:, :, :3, :3] = 1.0
+    tgt = torch.zeros(2, 1, 8, 8); tgt[:, :, :4, :4] = 1.0
     loss = c(logits, tgt)
     assert loss.dtype == torch.float32
     # perfect prediction -> ~0
@@ -686,25 +699,36 @@ def test_soft_dice_loss_binary_float32():
     neg = torch.full((2, 1, 8, 8), -20.0)
     assert c(neg, tgt).item() > 0.9
 
+    # multiclass SoftDiceLoss scalar float32 check
+    cmc = SoftDiceLoss(seg_classes=6)
+    logits6 = torch.randn(2, 6, 8, 8)
+    tgt6 = torch.zeros(2, 8, 8, dtype=torch.long); tgt6[:, :3, :3] = 1
+    loss6 = cmc(logits6, tgt6)
+    assert loss6.ndim == 0 and loss6.dtype == torch.float32 and torch.isfinite(loss6)
 
-def test_focal_tversky_loss():
-    c = FocalTverskyLoss(num_classes=1)
+
+def test_bce_dice_loss_binary_float32():
+    c = BCEDiceLoss()
     logits = torch.randn(2, 1, 8, 8)
     tgt = torch.zeros(2, 1, 8, 8); tgt[:, :, :3, :3] = 1.0
     loss = c(logits, tgt)
-    assert loss.dtype == torch.float32 and torch.isfinite(loss)
+    assert loss.ndim == 0 and loss.dtype == torch.float32 and torch.isfinite(loss)
+
+
+def test_focal_tversky_loss():
+    c = FocalTverskyLoss(seg_classes=1)
+    logits = torch.randn(2, 1, 8, 8)
+    tgt = torch.zeros(2, 1, 8, 8); tgt[:, :, :3, :3] = 1.0
+    loss = c(logits, tgt)
+    assert loss.ndim == 0 and loss.dtype == torch.float32 and torch.isfinite(loss)
     perfect = torch.logit(tgt.clamp(1e-6, 1 - 1e-6))
     assert c(perfect, tgt).item() < 0.01
     # multiclass FTL
-    cmc = FocalTverskyLoss(num_classes=6)
+    cmc = FocalTverskyLoss(seg_classes=6)
     logits6 = torch.randn(2, 6, 8, 8)
     tgt6 = torch.zeros(2, 8, 8, dtype=torch.long); tgt6[:, :3, :3] = 1
     l6 = cmc(logits6, tgt6)
-    assert l6.dtype == torch.float32 and torch.isfinite(l6)
-    # Near-perfect: high logits for class 0 (background) everywhere and class 1
-    # on the foreground block. (Softmax leakage across the 6 classes puts a hard
-    # floor ~0.1 on the 3x3 region's Tversky, so a near-perfect multiclass FTL
-    # is small but not < 0.01; assert it beats the random-init loss.)
+    assert l6.ndim == 0 and l6.dtype == torch.float32 and torch.isfinite(l6)
     perfect6 = torch.zeros(2, 6, 8, 8)
     perfect6[:, 0, :, :] = 40.0
     perfect6[:, 1, :3, :3] = 40.0
@@ -870,7 +894,7 @@ def test_compute_test_disaggregated_binary_4d_identity():
         "empty_gt": empty_gt,
         "empty_pred": empty_pred,
     }
-    out = _compute_test_disaggregated(info, seg_classes=1, fg_classes=None)
+    out = compute_test_disaggregated(info, dataset="tcga", seg_classes=1, fg_classes=None)
 
     dis = out["disaggregated"]
     assert dis["dice_all_empty1"] is not None
@@ -973,6 +997,719 @@ def test_atomic_json_write_serializes_path_objects(tmp_path):
         atomic_json_write(tmp_path / "bad.json", {"x": _NotSerializable()})
     # atomic contract: no partial file left behind on failure
     assert not (tmp_path / "bad.json").exists()
+
+
+# ===========================================================================
+# 10. Modular refactor tests (src.optimization + src.campaign2 + registry)
+# ===========================================================================
+
+def _make_disk_bundle(root: Path, n_samples: int = 16, seg_classes: int = 1, num_classes: int = 2, size: int = 16) -> tuple[dict, dict]:
+    """Create a tiny synthetic PNG dataset on disk for run_campaign2_fold tests."""
+    from PIL import Image
+
+    data_dir = root / "synth_data"
+    data_dir.mkdir(parents=True, exist_ok=True)
+    rng = np.random.RandomState(123)
+    images, masks, labels, groups = [], [], [], []
+    for i in range(n_samples):
+        img_arr = rng.randint(0, 255, size=(size, size, 3), dtype=np.uint8)
+        mask_arr = np.zeros((size, size), dtype=np.uint8)
+        if i % 3 != 0:
+            mask_arr[2:8, 2:8] = 1 if seg_classes == 1 else ((i % (seg_classes - 1)) + 1)
+        img_p = data_dir / f"TCGA_CS_{1000 + i}_20000101_{i:02d}.png"
+        msk_p = data_dir / f"TCGA_CS_{1000 + i}_20000101_{i:02d}_mask.png"
+        Image.fromarray(img_arr).save(img_p)
+        Image.fromarray(mask_arr).save(msk_p)
+        images.append(str(img_p))
+        masks.append(str(msk_p))
+        labels.append(i % num_classes)
+        groups.append(f"G{i}")
+
+    bundle = {
+        "images": np.array(images),
+        "masks": np.array(masks),
+        "labels": np.array(labels, dtype=np.int64),
+        "groups": np.array(groups),
+    }
+    meta = {
+        "num_classes": num_classes,
+        "img_size": size,
+        "seg_classes": seg_classes,
+        "binary_positive_min": 1,
+        "grouping": "image",
+    }
+    return bundle, meta
+
+
+def _campaign2_args(**overrides):
+    import argparse
+
+    defaults = dict(
+        epochs=1,
+        patience=4,
+        batch_size=4,
+        grad_accum=1,
+        num_workers=0,
+        lr=1e-2,
+        lambda_seg=5.0,
+        lambda_cls=1.0,
+        gradnorm_alpha=1.5,
+        task_mode="joint",
+        seg_loss="default",
+        grad_method="static",
+        img_size=16,
+        seed=42,
+        deterministic=True,
+        save_best_pt=False,
+        control_id=None,
+        no_skip_connections=False,
+        no_macenko=True,
+    )
+    defaults.update(overrides)
+    return argparse.Namespace(**defaults)
+
+
+def test_optimization_controllers_and_probing():
+    torch.manual_seed(0)
+    model = _TinyMultiTask(num_classes=3, seg_classes=1)
+    enc = shared_encoder_params(model)
+    assert len(enc) > 0
+    anchor = shared_grad_anchor_param(model)
+    assert anchor.requires_grad
+
+    x = torch.randn(4, 3, 16, 16)
+    masks = torch.zeros(4, 1, 16, 16); masks[:, :, :4, :4] = 1.0
+    labels = torch.tensor([0, 1, 2, 0])
+
+    # probe_shared_gradients leaves graph intact for subsequent backward
+    seg_out, cls_out = model(x)
+    seg_loss = nn.BCEWithLogitsLoss()(seg_out, masks)
+    cls_loss = nn.CrossEntropyLoss()(cls_out, labels)
+    probe = probe_shared_gradients(model, cls_loss, seg_loss, 5.0, 1.0)
+    assert -1.0 <= probe["cos_sim"] <= 1.0
+    assert probe["norm_cls"] >= 0.0 and probe["norm_seg"] >= 0.0
+
+    # GradNormParamController
+    gn = GradNormParamController(alpha=1.5, device="cpu")
+    opt = optim.Adam(list(model.parameters()) + gn.parameters(), lr=1e-2)
+    w0 = gn.current_weights()
+    for _ in range(2):
+        opt.zero_grad(set_to_none=True)
+        seg_out, cls_out = model(x)
+        sl = nn.BCEWithLogitsLoss()(seg_out, masks)
+        cl = nn.CrossEntropyLoss()(cls_out, labels)
+        total, _, _ = gn.compute_loss(sl, cl, anchor)
+        total.backward()
+        opt.step()
+        gn.normalize_()
+    w1 = gn.current_weights()
+    assert abs(w1[0] + w1[1] - 2.0) < 1e-4
+    assert w1 != w0
+
+    # GradNormCanonicalController
+    canon = GradNormCanonicalController(alpha=1.5, lr=0.025, device="cpu")
+    cw0 = canon.current_weights()
+    seg_out, cls_out = model(x)
+    sl = nn.BCEWithLogitsLoss()(seg_out, masks)
+    cl = nn.CrossEntropyLoss()(cls_out, labels)
+    cw1 = canon.step_weights(sl, cl, anchor)
+    assert abs(cw1[0] + cw1[1] - 2.0) < 1e-4
+    assert cw1 != cw0
+
+
+@pytest.mark.parametrize("grad_method", ["static", "pcgrad", "gradnorm_param", "gradnorm_canon"])
+def test_run_campaign2_fold_all_grad_methods(tmp_path, grad_method):
+    import json as _json
+
+    bundle, meta = _make_disk_bundle(tmp_path, n_samples=16, seg_classes=1, num_classes=2, size=16)
+    args = _campaign2_args(grad_method=grad_method, lr=1e-2)
+    outer_tr = np.arange(12)
+    outer_te = np.arange(12, 16)
+    model = _TinyMultiTask(num_classes=2, seg_classes=1)
+
+    res = run_campaign2_fold(
+        dataset="tcga",
+        encoder="resnet18",
+        bundle=bundle,
+        meta=meta,
+        args=args,
+        device="cpu",
+        fold_idx=0,
+        outer_train_idx=outer_tr,
+        outer_test_idx=outer_te,
+        k_folds=2,
+        seed=42,
+        smoke_test=True,
+        run_id=f"tcga_resnet18_{grad_method}",
+        campaign_dir=tmp_path / "c2",
+        model=model,
+    )
+    assert res["status"] == "completed"
+    fdir = Path(res["fold_dir"])
+    for fname in ("fold_metrics.json", "run_config.json", "test_preds.npz", "epoch_log.jsonl", "grad_log.jsonl"):
+        assert (fdir / fname).is_file(), f"missing {fname}"
+    assert not (fdir / "best.pt").exists()
+
+    grad_lines = [
+        _json.loads(line)
+        for line in (fdir / "grad_log.jsonl").read_text().splitlines()
+        if line.strip()
+    ]
+    assert len(grad_lines) >= 1
+    g0 = grad_lines[0]
+    assert g0["n_probes"] >= 2
+    assert -1.0 <= g0["mean_cos_sim"] <= 1.0
+    assert np.isfinite(g0["mean_cos_sim"])
+
+    if grad_method in ("gradnorm_param", "gradnorm_canon"):
+        assert abs(res["final_w_seg"] + res["final_w_cls"] - 2.0) < 1e-4
+        assert not np.isclose(res["final_w_seg"], 5.0 / 3.0)
+
+
+def test_run_campaign2_fold_task_mode_isolation(tmp_path):
+    bundle, meta = _make_disk_bundle(tmp_path, n_samples=16, seg_classes=1, num_classes=2, size=16)
+    outer_tr = np.arange(12)
+    outer_te = np.arange(12, 16)
+
+    # cls_only: decoder + segmentation_head remain untouched; cls_head updates
+    m_cls = _TinyMultiTask(num_classes=2, seg_classes=1)
+    dec_before = [p.detach().clone() for p in m_cls.unet.decoder.parameters()]
+    seg_before = [p.detach().clone() for p in m_cls.unet.segmentation_head.parameters()]
+    cls_before = [p.detach().clone() for p in m_cls.cls_head.parameters()]
+    run_campaign2_fold(
+        dataset="tcga", encoder="resnet18", bundle=bundle, meta=meta,
+        args=_campaign2_args(task_mode="cls_only"), device="cpu",
+        fold_idx=0, outer_train_idx=outer_tr, outer_test_idx=outer_te,
+        k_folds=2, seed=42, smoke_test=True, run_id="iso_cls",
+        campaign_dir=tmp_path / "c2_iso", model=m_cls,
+    )
+    assert all(torch.equal(b, p.detach()) for b, p in zip(dec_before, m_cls.unet.decoder.parameters()))
+    assert all(torch.equal(b, p.detach()) for b, p in zip(seg_before, m_cls.unet.segmentation_head.parameters()))
+    assert any(not torch.equal(b, p.detach()) for b, p in zip(cls_before, m_cls.cls_head.parameters()))
+
+    # seg_only: cls_head remains untouched; decoder/seg_head updates
+    m_seg = _TinyMultiTask(num_classes=2, seg_classes=1)
+    dec_before2 = [p.detach().clone() for p in m_seg.unet.decoder.parameters()]
+    cls_before2 = [p.detach().clone() for p in m_seg.cls_head.parameters()]
+    run_campaign2_fold(
+        dataset="tcga", encoder="resnet18", bundle=bundle, meta=meta,
+        args=_campaign2_args(task_mode="seg_only"), device="cpu",
+        fold_idx=0, outer_train_idx=outer_tr, outer_test_idx=outer_te,
+        k_folds=2, seed=42, smoke_test=True, run_id="iso_seg",
+        campaign_dir=tmp_path / "c2_iso", model=m_seg,
+    )
+    assert all(torch.equal(b, p.detach()) for b, p in zip(cls_before2, m_seg.cls_head.parameters()))
+    assert any(not torch.equal(b, p.detach()) for b, p in zip(dec_before2, m_seg.unet.decoder.parameters()))
+
+
+def test_run_campaign2_fold_grad_accum_step_count(tmp_path, monkeypatch):
+    # 18 outer_train -> 16 inner_train -> 4 batches at bs=4 -> 2 optimizer steps at grad_accum=2
+    bundle, meta = _make_disk_bundle(tmp_path, n_samples=22, seg_classes=1, num_classes=2, size=16)
+    args = _campaign2_args(epochs=1, batch_size=4, grad_accum=2)
+    step_count = {"n": 0}
+    orig_step = optim.Adam.step
+
+    def _counting_step(self, *a, **kw):
+        step_count["n"] += 1
+        return orig_step(self, *a, **kw)
+
+    monkeypatch.setattr(optim.Adam, "step", _counting_step)
+    res = run_campaign2_fold(
+        dataset="tcga", encoder="resnet18", bundle=bundle, meta=meta,
+        args=args, device="cpu", fold_idx=0,
+        outer_train_idx=np.arange(18), outer_test_idx=np.arange(18, 22),
+        k_folds=2, seed=42, smoke_test=False, run_id="ga2",
+        campaign_dir=tmp_path / "c2_ga", model=_TinyMultiTask(num_classes=2, seg_classes=1),
+    )
+    assert res["optimizer_steps"] == 2
+    assert step_count["n"] == 2
+
+
+def test_compute_test_disaggregated_panda_and_pannuke():
+    # PANDA: 90% empty-GT (9 empty, 1 positive), ordinal QWK present
+    n = 10
+    empty_gt = [True] * 9 + [False]
+    empty_pred = [True] * 8 + [False, False]
+    dice_fg = [float("nan")] * 9 + [0.8]
+    dice_all1 = [1.0] * 8 + [0.0, 0.9]
+    dice_all0 = [0.0] * 9 + [0.9]
+    y_true = [i % 6 for i in range(n)]
+    y_pred = [i % 6 for i in range(n)]
+    y_prob = np.eye(6, dtype=np.float32)[y_true]
+    info_panda = {
+        "y_true": y_true, "y_pred": y_pred, "y_prob": y_prob,
+        "per_sample_dice_all1": dice_all1, "per_sample_dice_all0": dice_all0,
+        "per_sample_dice_fg": dice_fg, "empty_gt": empty_gt, "empty_pred": empty_pred,
+    }
+    out_panda = compute_test_disaggregated(
+        info_panda, dataset="panda", seg_classes=6,
+        fg_classes=foreground_classes_for("panda", 6),
+    )
+    assert out_panda["classification"]["qwk"] is not None
+    assert out_panda["disaggregated"]["n_fg_present"] == 1
+    assert out_panda["disaggregated"]["empty_fg_gt_frac"] == pytest.approx(0.9)
+    assert out_panda["disaggregated"]["q_empty_fg"] == pytest.approx(8.0 / 9.0)
+    assert out_panda["disaggregated"]["dice_fg_present"] == pytest.approx(0.8)
+
+    # PanNuke: fg_classes=[1,2,3,4], non-ordinal (qwk is None)
+    assert foreground_classes_for("pannuke", 6) == [1, 2, 3, 4]
+    y_true_pn = [i % 4 for i in range(n)]
+    info_pn = {
+        "y_true": y_true_pn, "y_pred": y_true_pn,
+        "y_prob": np.eye(19, dtype=np.float32)[y_true_pn],
+        "per_sample_dice_all1": dice_all1, "per_sample_dice_all0": dice_all0,
+        "per_sample_dice_fg": [0.5] * 10, "empty_gt": [False] * 10, "empty_pred": [False] * 10,
+    }
+    out_pn = compute_test_disaggregated(
+        info_pn, dataset="pannuke", seg_classes=6,
+        fg_classes=foreground_classes_for("pannuke", 6),
+    )
+    assert out_pn["classification"]["qwk"] is None
+    assert out_pn["disaggregated"]["dice_fg_present"] == pytest.approx(0.5)
+
+
+def test_build_final_registry_end_to_end_compatibility(tmp_path, monkeypatch):
+    import json as _json
+    from scripts import build_final_registry
+
+    bundle, meta = _make_disk_bundle(tmp_path, n_samples=24, seg_classes=1, num_classes=2, size=16)
+    c2_dir = tmp_path / "campaign2_controlled"
+    folds = [(np.arange(12), np.arange(12, 24)), (np.arange(12, 24), np.arange(12))]
+
+    for run_id, gm, ctrl in (
+        ("tcga_resnet18_joint", "static", None),
+        ("tcga_resnet18_pcgrad", "pcgrad", "tcga_resnet18_joint"),
+    ):
+        for fold_idx, (tr, te) in enumerate(folds):
+            run_campaign2_fold(
+                dataset="tcga", encoder="resnet18", bundle=bundle, meta=meta,
+                args=_campaign2_args(grad_method=gm, control_id=ctrl), device="cpu",
+                fold_idx=fold_idx, outer_train_idx=tr, outer_test_idx=te,
+                k_folds=2, seed=42, smoke_test=False, run_id=run_id,
+                campaign_dir=c2_dir, model=_TinyMultiTask(num_classes=2, seg_classes=1),
+            )
+
+    reg_out = tmp_path / "final_registry.json"
+    md_out = tmp_path / "final_summary.md"
+    monkeypatch.setattr(
+        sys, "argv",
+        [
+            "build_final_registry.py",
+            "--campaign-dir", str(c2_dir),
+            "--reconciled", str(tmp_path / "missing_c1.json"),
+            "--spectral", str(tmp_path / "missing_sp.json"),
+            "--out", str(reg_out),
+            "--md-out", str(md_out),
+            "--max-bootstrap", "20",
+        ],
+    )
+    assert build_final_registry.main() == 0
+    reg = _json.loads(reg_out.read_text())
+    assert reg["campaign2"]["n_complete"] == 2
+    assert "tcga_resnet18_pcgrad" in reg["campaign2"]["paired_comparisons"]
+
+
+# ===========================================================================
+# 11. Remediation Set 1 & Set 2 regression tests
+# ===========================================================================
+
+@pytest.mark.parametrize("seg_classes", [1, 6])
+def test_focal_tversky_backward_empty_and_saturated_finite_grads(seg_classes):
+    """FocalTverskyLoss backward on all-empty / saturated slices must yield 100% finite grads."""
+    crit = FocalTverskyLoss(seg_classes=seg_classes)
+    shape = (4, 1, 8, 8) if seg_classes == 1 else (4, seg_classes, 8, 8)
+    tgt_shape = (4, 1, 8, 8) if seg_classes == 1 else (4, 8, 8)
+    tgt_dtype = torch.float32 if seg_classes == 1 else torch.long
+
+    for fill_val in (0.0, -50.0, 50.0):
+        logits = torch.full(shape, fill_val, dtype=torch.float32, requires_grad=True)
+        targets = torch.zeros(tgt_shape, dtype=tgt_dtype)
+        loss = crit(logits, targets)
+        assert torch.isfinite(loss), f"non-finite loss for fill={fill_val}, C={seg_classes}"
+        loss.backward()
+        assert logits.grad is not None
+        assert torch.isfinite(logits.grad).all(), (
+            f"non-finite grad for fill={fill_val}, C={seg_classes}"
+        )
+
+    # Mixed empty + positive targets with extreme logits
+    logits_mix = torch.tensor(
+        np.where(np.arange(int(np.prod(shape))).reshape(shape) % 2 == 0, 80.0, -80.0),
+        dtype=torch.float32,
+        requires_grad=True,
+    )
+    targets_mix = torch.zeros(tgt_shape, dtype=tgt_dtype)
+    if seg_classes == 1:
+        targets_mix[:2, :, :4, :4] = 1.0
+    else:
+        targets_mix[:2, :4, :4] = 1
+    loss_mix = crit(logits_mix, targets_mix)
+    assert torch.isfinite(loss_mix)
+    loss_mix.backward()
+    assert logits_mix.grad is not None and torch.isfinite(logits_mix.grad).all()
+
+
+def test_gradnorm_param_weighted_target_and_balancer_simplex_clamp():
+    """GradNormParamController uses weighted mean target and GradNormBalancer.normalize_()
+    enforces exact sum=2.0 and [0.1, 1.9] clamp on extreme weights."""
+    from src.models import GradNormBalancer
+
+    # 1) Weighted mean target check: with p=1, loss_seg=1*p (G_seg=1), loss_cls=5*p (G_cls=5),
+    # and initial weights w=[5/3, 1/3], w_0*G_0 == w_1*G_1 == 5/3. Under alpha=0,
+    # target = mean(w * G) = 5/3 so L_grad must vanish (~0), whereas unweighted
+    # mean(G)=3 would give L_grad = 8/3.
+    p = nn.Parameter(torch.tensor([1.0], dtype=torch.float32))
+    gn = GradNormParamController(alpha=0.0, device="cpu")
+    loss_seg = 1.0 * p
+    loss_cls = 5.0 * p
+    total, w_seg, w_cls = gn.compute_loss(loss_seg, loss_cls, p)
+    expected_task_loss = w_seg * loss_seg + w_cls * loss_cls
+    assert torch.allclose(total, expected_task_loss, atol=1e-5)
+
+    # 2) Extreme weights: [50.0, 50.0] and [50.0, 0.01]
+    for extreme in ([50.0, 50.0], [50.0, 0.01]):
+        bal = GradNormBalancer(init_seg=1.0, init_cls=1.0, alpha=1.5)
+        with torch.no_grad():
+            bal.log_weights.copy_(torch.log(torch.tensor(extreme, dtype=torch.float32)))
+        bal.normalize_()
+        w = bal.weights().detach()
+        assert float(w.sum().item()) == pytest.approx(2.0, abs=1e-5)
+        assert float(w.min().item()) >= 0.1 - 1e-6
+        assert float(w.max().item()) <= 1.9 + 1e-6
+
+
+def test_gradnorm_canon_grad_accum_window_constant(tmp_path, monkeypatch):
+    """GradNormCanonicalController under grad_accum=2 updates weights once per
+    2-batch window and holds (w_seg, w_cls) constant within each window."""
+    import json as _json
+
+    bundle, meta = _make_disk_bundle(tmp_path, n_samples=22, seg_classes=1, num_classes=2, size=16)
+    args = _campaign2_args(
+        epochs=1, batch_size=4, grad_accum=2, grad_method="gradnorm_canon", lr=1e-2
+    )
+
+    step_calls: list[tuple[float, float]] = []
+    orig_step_weights = GradNormCanonicalController.step_weights
+
+    def _spy_step_weights(self, seg_loss, cls_loss, shared_param):
+        w = orig_step_weights(self, seg_loss, cls_loss, shared_param)
+        step_calls.append(w)
+        return w
+
+    monkeypatch.setattr(GradNormCanonicalController, "step_weights", _spy_step_weights)
+
+    # 18 outer_train -> 16 inner_train -> 4 batches at bs=4 -> 2 windows of size 2
+    res = run_campaign2_fold(
+        dataset="tcga", encoder="resnet18", bundle=bundle, meta=meta,
+        args=args, device="cpu", fold_idx=0,
+        outer_train_idx=np.arange(18), outer_test_idx=np.arange(18, 22),
+        k_folds=2, seed=42, smoke_test=False, run_id="canon_ga2",
+        campaign_dir=tmp_path / "c2_canon", model=_TinyMultiTask(num_classes=2, seg_classes=1),
+    )
+    assert res["optimizer_steps"] == 2
+    assert len(step_calls) == 2
+
+    fdir = Path(res["fold_dir"])
+    glogs = [_json.loads(l) for l in (fdir / "grad_log.jsonl").read_text().splitlines() if l.strip()]
+    probes = glogs[0]["probes"]
+    assert len(probes) == 4
+    # Window 0: steps 0 & 1 share the exact same weights
+    assert probes[0]["w_seg"] == pytest.approx(probes[1]["w_seg"], abs=1e-9)
+    assert probes[0]["w_cls"] == pytest.approx(probes[1]["w_cls"], abs=1e-9)
+    assert probes[0]["w_seg"] == pytest.approx(step_calls[0][0], abs=1e-9)
+    # Window 1: steps 2 & 3 share the exact same weights
+    assert probes[2]["w_seg"] == pytest.approx(probes[3]["w_seg"], abs=1e-9)
+    assert probes[2]["w_cls"] == pytest.approx(probes[3]["w_cls"], abs=1e-9)
+    assert probes[2]["w_seg"] == pytest.approx(step_calls[1][0], abs=1e-9)
+
+    fm = _json.loads((fdir / "fold_metrics.json").read_text())
+    assert fm["lambda_seg"] == pytest.approx(5.0)
+    assert fm["lambda_cls"] == pytest.approx(1.0)
+    assert fm["final_w_seg"] == pytest.approx(res["final_w_seg"])
+    assert fm["final_w_cls"] == pytest.approx(res["final_w_cls"])
+
+
+def test_cls_only_decoder_batchnorm_invariant(tmp_path):
+    """Under task_mode='cls_only', decoder BatchNorm2d running_mean and running_var
+    must stay bit-identical before and after training."""
+    bundle, meta = _make_disk_bundle(tmp_path, n_samples=16, seg_classes=1, num_classes=2, size=16)
+    model = _TinyMultiTask(num_classes=2, seg_classes=1)
+
+    bn_before: dict[str, tuple[torch.Tensor, torch.Tensor]] = {}
+    for name, mod in model.unet.decoder.named_modules():
+        if isinstance(mod, nn.BatchNorm2d):
+            bn_before[name] = (mod.running_mean.detach().clone(), mod.running_var.detach().clone())
+    assert len(bn_before) > 0, "expected BatchNorm2d layers in decoder"
+
+    run_campaign2_fold(
+        dataset="tcga", encoder="resnet18", bundle=bundle, meta=meta,
+        args=_campaign2_args(task_mode="cls_only", epochs=2), device="cpu",
+        fold_idx=0, outer_train_idx=np.arange(12), outer_test_idx=np.arange(12, 16),
+        k_folds=2, seed=42, smoke_test=False, run_id="cls_bn",
+        campaign_dir=tmp_path / "c2_bn", model=model,
+    )
+
+    for name, mod in model.unet.decoder.named_modules():
+        if isinstance(mod, nn.BatchNorm2d):
+            m0, v0 = bn_before[name]
+            assert torch.equal(m0, mod.running_mean.detach()), f"running_mean mutated in {name}"
+            assert torch.equal(v0, mod.running_var.detach()), f"running_var mutated in {name}"
+
+
+def test_registry_nan_dice_fg_nd_lt_10_and_mcnemar_large(tmp_path, monkeypatch):
+    """Regression tests for build_final_registry.py:
+    (a) binary runs with NaN in per_sample_dice_fg and nd < 10 (no KeyError),
+    (b) mcnemar_exact_midp(700, 700) without OverflowError,
+    (c) write_md() with None fields,
+    (d) aggregated macro_f1, qwk, dice_pos_only, q_empty, and grad_log summaries."""
+    import json as _json
+    from scripts import build_final_registry
+
+    # (b) Large McNemar (b + c = 1400 >= 1024)
+    p_two, p_mid = build_final_registry.mcnemar_exact_midp(700, 700)
+    assert np.isfinite(p_two) and np.isfinite(p_mid)
+    assert p_two == pytest.approx(1.0)
+    assert 0.0 < p_mid <= 1.0
+
+    # (a) Binary runs with NaNs in per_sample_dice_fg and only 6 positive-GT samples (< 10)
+    c2_nan = tmp_path / "c2_nan"
+    for run_id, ctrl, shift in (("ctrl_bin", None, 0.0), ("arm_bin", "ctrl_bin", 0.1)):
+        for fold in range(2):
+            fdir = c2_nan / run_id / f"fold_{fold}"
+            fdir.mkdir(parents=True, exist_ok=True)
+            n = 8
+            case_ids = np.array([f"SIIM_{fold}_{i}" for i in range(n)], dtype=object)
+            empty_gt = np.array([i < 5 for i in range(n)], dtype=bool)  # 3 pos/fold -> 6 total (< 10)
+            empty_pred = np.array([i < 4 for i in range(n)], dtype=bool)
+            dice_pos = np.array([0.4 + shift + 0.02 * i for i in range(n)], dtype=np.float32)
+            dice_fg = np.where(empty_gt, np.nan, dice_pos).astype(np.float32)
+            dice_all1 = np.where(empty_gt, np.where(empty_pred, 1.0, 0.0), dice_pos).astype(np.float32)
+            dice_all0 = np.where(empty_gt, 0.0, dice_pos).astype(np.float32)
+            y_true = np.array([i % 2 for i in range(n)], dtype=np.int64)
+            y_pred = y_true.copy() if shift > 0 else np.array([0] * n, dtype=np.int64)
+            np.savez(
+                fdir / "test_preds.npz",
+                y_true=y_true, y_pred=y_pred,
+                y_prob=np.eye(2, dtype=np.float32)[y_true],
+                per_sample_dice_all1=dice_all1,
+                per_sample_dice_all0=dice_all0,
+                per_sample_dice_fg=dice_fg,
+                empty_gt=empty_gt, empty_pred=empty_pred,
+                case_ids=case_ids, groups=case_ids,
+            )
+            fm = {
+                "run_id": run_id, "dataset": "siim", "encoder": "vgg16",
+                "fold": fold, "k_folds": 2, "status": "completed",
+                "final_test": {
+                    "loss": 0.5, "acc": float((y_true == y_pred).mean()),
+                    "dice": float(dice_all1.mean()), "n_test": n,
+                    "classification": compute_classification_metrics(y_true, y_pred, 2),
+                    "disaggregated": {
+                        "n_empty_gt": 5, "n_pos_gt": 3,
+                        "empty_gt_frac": 5 / 8, "empty_pred_frac": 4 / 8,
+                        "q_empty": 4 / 5,
+                        "dice_all_empty1": float(dice_all1.mean()),
+                        "dice_all_empty0": float(dice_all0.mean()),
+                        "dice_pos_only": float(dice_all1[~empty_gt].mean()),
+                    },
+                },
+            }
+            (fdir / "fold_metrics.json").write_text(_json.dumps(fm))
+            (fdir / "run_config.json").write_text(_json.dumps({
+                "run_id": run_id, "control_id": ctrl, "dataset": "siim",
+                "encoder": "vgg16", "k_folds": 2,
+            }))
+            (fdir / "epoch_log.jsonl").write_text(_json.dumps({"epoch": 1, "val_loss": 0.5}) + "\n")
+            (fdir / "grad_log.jsonl").write_text(_json.dumps({
+                "epoch": 1, "mean_cos_sim": 0.25, "conflict_rate": 0.1,
+                "mean_norm_cls": 1.0, "mean_norm_seg": 2.0, "norm_ratio": 0.5,
+                "w_seg": 5.0, "w_cls": 1.0,
+            }) + "\n")
+
+    reg_out = tmp_path / "reg_nan.json"
+    md_out = tmp_path / "md_nan.md"
+    monkeypatch.setattr(
+        sys, "argv",
+        [
+            "build_final_registry.py",
+            "--campaign-dir", str(c2_nan),
+            "--reconciled", str(tmp_path / "no_c1.json"),
+            "--spectral", str(tmp_path / "no_sp.json"),
+            "--out", str(reg_out),
+            "--md-out", str(md_out),
+            "--max-bootstrap", "25",
+        ],
+    )
+    assert build_final_registry.main() == 0
+    reg = _json.loads(reg_out.read_text())
+    comp = reg["campaign2"]["paired_comparisons"]["arm_bin"]
+    assert comp["dice_fg"]["n_valid"] == 6
+    assert comp["dice_fg"]["wilcoxon_signed_rank"] is None
+    assert len(comp["dice_fg"]["delta_bootstrap_ci95"]) == 2
+    assert np.isfinite(comp["dice_fg"]["delta"])
+    assert "dice_all_empty1" in comp and comp["dice_all_empty1"]["n_valid"] == 16
+
+    arm_stats = reg["campaign2"]["runs"]["arm_bin"]["stats"]
+    assert arm_stats["pooled_dice_fg"]["n"] == 6
+    assert np.isfinite(arm_stats["pooled_dice_fg"]["mean"])
+    assert arm_stats["classification"]["macro_f1"] is not None
+    assert arm_stats["disaggregated"]["dice_pos_only"] is not None
+    assert arm_stats["disaggregated"]["q_empty"] == pytest.approx(0.8)
+    glog = reg["campaign2"]["runs"]["arm_bin"]["grad_log"]
+    assert glog["mean_cos_sim"] == pytest.approx(0.25)
+    assert glog["norm_ratio"] == pytest.approx(0.5)
+    assert glog["final_w_seg"] == pytest.approx(5.0)
+    assert "1" in glog["per_epoch"]
+    assert any("grad_log.jsonl" in k for k in reg["input_checksums_sha256"])
+    assert any("epoch_log.jsonl" in k for k in reg["input_checksums_sha256"])
+    assert any("run_config.json" in k for k in reg["input_checksums_sha256"])
+
+    # All-NaN dice_fg edge case
+    all_nan_npz = {0: dict(build_final_registry._load_fold_preds(c2_nan / "arm_bin" / "fold_0"))}
+    all_nan_npz[0]["dice_fg"] = np.full(8, np.nan)
+    st_nan = build_final_registry.run_metrics_from_folds(
+        {0: {"metrics": _json.loads((c2_nan / "arm_bin" / "fold_0" / "fold_metrics.json").read_text())}},
+        all_nan_npz, 20,
+    )
+    assert st_nan["pooled_dice_fg"] is None
+
+    # (c) write_md() with None / partial fields -> zero crashes
+    none_reg = {
+        "generated": "2026-01-01T00:00:00",
+        "schema_version": 2,
+        "registry_sha256": "deadbeef",
+        "campaign2": {
+            "n_runs_found": 1, "n_complete": 0, "n_partial": 1,
+            "runs": {
+                "sparse_run": {
+                    "status": "partial",
+                    "run_config": {"control_id": None},
+                    "stats": {
+                        "mean_dice": None, "sd_dice": None, "mean_acc": None,
+                        "pooled_dice": {"mean": None, "bootstrap_ci95": None},
+                        "pooled_dice_fg": None,
+                        "classification": {"macro_f1": None, "qwk": None},
+                    },
+                    "grad_log": None,
+                },
+            },
+            "paired_comparisons": {
+                "sparse_run": {
+                    "arm": "sparse_run", "control": "ctrl",
+                    "classification": {
+                        "delta_acc": None, "delta_acc_bootstrap_ci95": None,
+                        "mcnemar": {"p_mid": None, "b_arm_saves": 0, "c_control_saves": 0},
+                    },
+                    "dice_fg": {"delta": None, "delta_bootstrap_ci95": [], "wilcoxon_signed_rank": None},
+                },
+            },
+        },
+        "input_checksums_sha256": {},
+    }
+    none_md = tmp_path / "none_safe.md"
+    build_final_registry.write_md(none_md, none_reg, n_boot=20)
+    assert "n/a" in none_md.read_text()
+
+    # (d) Ordinal PANDA QWK aggregation via run_campaign2_fold -> build_final_registry
+    panda_dir = tmp_path / "c2_panda"
+    p_bundle, p_meta = _make_disk_bundle(tmp_path / "p_data", n_samples=24, seg_classes=6, num_classes=6, size=16)
+    p_folds = [(np.arange(12), np.arange(12, 24)), (np.arange(12, 24), np.arange(12))]
+    for fold_idx, (tr, te) in enumerate(p_folds):
+        run_campaign2_fold(
+            dataset="panda", encoder="resnet18", bundle=p_bundle, meta=p_meta,
+            args=_campaign2_args(grad_method="static"), device="cpu",
+            fold_idx=fold_idx, outer_train_idx=tr, outer_test_idx=te,
+            k_folds=2, seed=42, smoke_test=False, run_id="panda_resnet18_joint",
+            campaign_dir=panda_dir, model=_TinyMultiTask(num_classes=6, seg_classes=6),
+        )
+    p_reg_out = tmp_path / "panda_reg.json"
+    p_md_out = tmp_path / "panda_md.md"
+    monkeypatch.setattr(
+        sys, "argv",
+        [
+            "build_final_registry.py",
+            "--campaign-dir", str(panda_dir),
+            "--reconciled", str(tmp_path / "no_c1.json"),
+            "--spectral", str(tmp_path / "no_sp.json"),
+            "--out", str(p_reg_out),
+            "--md-out", str(p_md_out),
+            "--max-bootstrap", "20",
+        ],
+    )
+    assert build_final_registry.main() == 0
+    p_reg = _json.loads(p_reg_out.read_text())
+    p_cls = p_reg["campaign2"]["runs"]["panda_resnet18_joint"]["stats"]["classification"]
+    assert p_cls["macro_f1"] is not None
+    assert p_cls["qwk"] is not None and np.isfinite(p_cls["qwk"])
+    assert p_cls["confusion_matrix"] is not None
+    # Campaign I excluded when --reconciled is omitted or missing
+    assert "campaign1" not in p_reg
+    assert "campaign1_reconciled" not in p_reg["inputs"]
+    p_md_text = p_md_out.read_text()
+    assert "## Campaign I (" not in p_md_text
+    assert "campaign1" not in p_md_text.lower()
+
+
+def test_main_apply_phase_config_preserves_explicit_lambdas():
+    """Explicit --lambda-seg / --lambda-cls must not be clobbered by apply_phase_config."""
+    import main as main_mod
+
+    parser = main_mod.build_arg_parser()
+    for l_seg, l_cls in ((1.0, 10.0), (1.0, 1.0), (10.0, 1.0)):
+        args = parser.parse_args(
+            ["--phase", "v2.1", "--lambda-seg", str(l_seg), "--lambda-cls", str(l_cls)]
+        )
+        main_mod.apply_phase_config(args)
+        assert args.lambda_seg == pytest.approx(l_seg)
+        assert args.lambda_cls == pytest.approx(l_cls)
+
+    # Omitted lambdas fall back to phase v2.1 defaults (5.0 / 1.0)
+    args_def = parser.parse_args(["--phase", "v2.1"])
+    main_mod.apply_phase_config(args_def)
+    assert args_def.lambda_seg == pytest.approx(5.0)
+    assert args_def.lambda_cls == pytest.approx(1.0)
+
+
+def test_launcher_generator_45_configs_block_e_and_registry_default_no_c1(tmp_path, monkeypatch):
+    """Verify 45-config (225-fold) Block E launcher matrix and default Campaign I exclusion."""
+    import json as _json
+    from scripts import build_final_registry, generate_campaign2_launcher as gen
+
+    cfgs = gen.all_configs()
+    assert len(cfgs) == 45
+    assert sum(1 for c in cfgs if c["block"] == "E") == 7
+    assert gen.generate(check=True) == 0
+
+    e_map = {c["run_id"]: c for c in cfgs if c["block"] == "E"}
+    assert not e_map["panda_mobilenet_v2_macenko"]["no_macenko"]
+    assert not e_map["pannuke_mobilenet_v2_macenko"]["no_macenko"]
+    assert e_map["tcga_mobilenet_v2_noskip"]["no_skip_connections"]
+    assert e_map["panda_mobilenet_v2_noskip"]["no_skip_connections"]
+    cmd_1_10 = gen.run_cmd(e_map["panda_vgg16_lambda_1_10"], 0)
+    assert "--lambda-seg" in cmd_1_10 and "--lambda-cls" in cmd_1_10
+
+    # Default --reconciled is None -> Campaign I omitted from registry & markdown
+    mock_c2 = tmp_path / "mock_c2"
+    reg_out = tmp_path / "unified_reg.json"
+    md_out = tmp_path / "unified_md.md"
+    monkeypatch.setattr(
+        sys, "argv",
+        [
+            "build_final_registry.py",
+            "--mock-dir", str(mock_c2),
+            "--spectral", str(tmp_path / "no_sp.json"),
+            "--out", str(reg_out),
+            "--md-out", str(md_out),
+            "--max-bootstrap", "20",
+        ],
+    )
+    assert build_final_registry.main() == 0
+    reg = _json.loads(reg_out.read_text())
+    assert "campaign1" not in reg
+    assert "campaign1_reconciled" not in reg["inputs"]
+    md_text = md_out.read_text()
+    assert "## Campaign I (" not in md_text
+    assert "campaign1" not in md_text.lower()
 
 
 if __name__ == "__main__":

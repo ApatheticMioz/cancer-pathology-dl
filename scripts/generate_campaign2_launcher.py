@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """generate_campaign2_launcher.py -- (re)generate scripts/run_campaign2_gpu.sh.
 
-Data-driven so the 38-config / 190-fold matrix cannot drift: every (dataset,
+Data-driven so the 45-config / 225-fold matrix cannot drift: every (dataset,
 encoder, task-mode, seg-loss, grad-method, img-size, batch/grad-accum,
 save-best-pt, control-id) tuple is declared here, expanded to the exact
 "venv/bin/python main.py ..." command line, and emitted as a bash launcher
-with per-fold skip-if-done checks and job-count limits (2 jobs for 128-256px,
-1 job for 512px).
+with per-fold skip-if-done checks and dynamic job-count limits
+(MAX_JOBS_STD=3 for 128-256px, MAX_JOBS_512=1 for 512px).
 
 Run:
     venv/bin/python scripts/generate_campaign2_launcher.py          # write
@@ -41,7 +41,7 @@ SEED = 42
 HF_OFFLINE_OK = False
 
 # ---------------------------------------------------------------------------
-# config matrix: 38 configs, 190 folds
+# config matrix: 45 configs, 225 folds
 # ---------------------------------------------------------------------------
 
 def _a_configs() -> list[dict]:
@@ -112,8 +112,42 @@ def _d_configs() -> list[dict]:
     return out
 
 
+def _e_configs() -> list[dict]:
+    """Block E: 7 targeted ablations (Macenko, no-skip, loss-ratio lambdas)."""
+    specs = [
+        ("panda_mobilenet_v2_macenko", "panda", "mobilenet_v2", False, False, None, None, "panda_mobilenet_v2_joint"),
+        ("pannuke_mobilenet_v2_macenko", "pannuke", "mobilenet_v2", False, False, None, None, "pannuke_mobilenet_v2_joint"),
+        ("tcga_mobilenet_v2_noskip", "tcga", "mobilenet_v2", True, True, None, None, "tcga_mobilenet_v2_joint"),
+        ("panda_mobilenet_v2_noskip", "panda", "mobilenet_v2", True, True, None, None, "panda_mobilenet_v2_joint"),
+        ("panda_vgg16_lambda_1_1", "panda", "vgg16", True, False, 1.0, 1.0, "panda_vgg16_joint"),
+        ("panda_vgg16_lambda_10_1", "panda", "vgg16", True, False, 10.0, 1.0, "panda_vgg16_joint"),
+        ("panda_vgg16_lambda_1_10", "panda", "vgg16", True, False, 1.0, 10.0, "panda_vgg16_joint"),
+    ]
+    return [
+        {
+            "block": "E",
+            "dataset": ds,
+            "encoder": enc,
+            "task_mode": "joint",
+            "seg_loss": "default",
+            "grad_method": "static",
+            "img_size": None,
+            "batch_size": 32,
+            "grad_accum": 1,
+            "no_macenko": no_mac,
+            "no_skip_connections": no_skip,
+            "lambda_seg": l_seg,
+            "lambda_cls": l_cls,
+            "save_best_pt": False,
+            "run_id": rid,
+            "control_id": cid,
+        }
+        for rid, ds, enc, no_mac, no_skip, l_seg, l_cls, cid in specs
+    ]
+
+
 def all_configs() -> list[dict]:
-    return _a_configs() + _b_configs() + _c_configs() + _d_configs()
+    return _a_configs() + _b_configs() + _c_configs() + _d_configs() + _e_configs()
 
 
 # smoke-test representatives (fold 0, --epochs 2, --smoke-test)
@@ -156,6 +190,14 @@ def base_args(c: dict, fold: int | None = None, smoke: bool = False) -> list[str
     # main.py's --grad-method mapping; pcgrad is standalone (5:1 static weights).
     if c["img_size"] is not None:
         a += ["--img-size", str(c["img_size"])]
+    if c.get("lambda_seg") is not None:
+        val = float(c["lambda_seg"])
+        a += ["--lambda-seg", str(int(val)) if val.is_integer() else repr(val)]
+    if c.get("lambda_cls") is not None:
+        val = float(c["lambda_cls"])
+        a += ["--lambda-cls", str(int(val)) if val.is_integer() else repr(val)]
+    if c.get("no_skip_connections"):
+        a.append("--no-skip-connections")
     if c["no_macenko"]:
         a.append("--no-macenko")
     a += ["--eval-protocol", "inner_val_outer_test",
@@ -176,7 +218,8 @@ def run_cmd(c: dict, fold: int | None, smoke: bool = False) -> list[str]:
     a += ["--campaign-dir", camp, "--run-id", c["run_id"]]
     if c["control_id"]:
         a += ["--control-id", c["control_id"]]
-    a += ["--summary-out", f"{camp}/{c['run_id']}/summary.json"]
+    fold_tag = f"fold_{fold}" if fold is not None else "all_folds"
+    a += ["--summary-out", f"{camp}/{c['run_id']}/{fold_tag}/main_summary.json"]
     return a
 
 
@@ -189,10 +232,11 @@ def sh_list(xs: list[str]) -> str:
 
 
 def audit_table(cfgs: list[dict]) -> list[str]:
-    """Compact 38-line audit table, embedded as a comment in the launcher."""
+    """Compact 45-line audit table, embedded as a comment in the launcher."""
     hdr = (f"{'run_id':<28}{'control_id':<28}{'blk':<4}{'dataset':<9}{'encoder':<15}"
            f"{'task_mode':<10}{'seg_loss':<15}{'grad_method':<16}"
-           f"{'size':>6}{'bs':>4}{'ga':>4}{'lr':>8}{'no_mac':>7}{'best_pt':>8}")
+           f"{'size':>6}{'bs':>4}{'ga':>4}{'lr':>8}{'no_mac':>7}{'noskip':>7}"
+           f"{'lam_s':>6}{'lam_c':>6}{'best_pt':>8}")
     rows = [f"# {hdr}"]
     for c in cfgs:
         rows.append("# " + (
@@ -200,7 +244,10 @@ def audit_table(cfgs: list[dict]) -> list[str]:
             f"{c['dataset']:<9}{c['encoder']:<15}{c['task_mode']:<10}"
             f"{c['seg_loss']:<15}{c['grad_method']:<16}"
             f"{(c['img_size'] or '-')!s:>6}{c['batch_size']:>4}{c['grad_accum']:>4}"
-            f"{LR!s:>8}{int(c['no_macenko']):>7}{int(c['save_best_pt']):>8}"))
+            f"{LR!s:>8}{int(c['no_macenko']):>7}{int(bool(c.get('no_skip_connections'))):>7}"
+            f"{(c.get('lambda_seg') if c.get('lambda_seg') is not None else '-')!s:>6}"
+            f"{(c.get('lambda_cls') if c.get('lambda_cls') is not None else '-')!s:>6}"
+            f"{int(c['save_best_pt']):>8}"))
     return rows
 
 
@@ -211,7 +258,7 @@ def job_lines(c: dict) -> list[str]:
         lines.append(f'  if [ -f "results/campaign2_controlled/{c["run_id"]}/fold_{k}/fold_metrics.json" ]; then')
         lines.append(f'    echo "[skip] {c["run_id"]} fold_{k} already done"')
         lines.append("  else")
-        lines.append(f"    {PYTHON} main.py {sh_list(run_cmd(c, k))}")
+        lines.append(f"    {PYTHON} main.py {sh_list(run_cmd(c, k))} || exit 1")
         lines.append("  fi")
     return lines
 
@@ -222,7 +269,7 @@ def smoke_job(c: dict) -> list[str]:
     lines = ['  if [ -f "results/campaign2_smoke_test/%s/fold_0/fold_metrics.json" ]; then' % c["run_id"]]
     lines.append(f'    echo "[skip-smoke] {c["run_id"]} fold_0 already done"')
     lines.append("  else")
-    lines.append(f"    {PYTHON} main.py {sh_list(run_cmd(c, 0, smoke=True))}")
+    lines.append(f"    {PYTHON} main.py {sh_list(run_cmd(c, 0, smoke=True))} || exit 1")
     lines.append("  fi")
     return lines
 
@@ -230,9 +277,9 @@ def smoke_job(c: dict) -> list[str]:
 def generate(check: bool = False) -> int:
     cfgs = all_configs()
     # ---- self-audit before emitting ----
-    assert len(cfgs) == 38, f"expected 38 configs, got {len(cfgs)}"
-    assert len(cfgs) * 5 == 190
-    assert len({c["run_id"] for c in cfgs}) == 38, "run_ids must be unique"
+    assert len(cfgs) == 45, f"expected 45 configs, got {len(cfgs)}"
+    assert len(cfgs) * 5 == 225
+    assert len({c["run_id"] for c in cfgs}) == 45, "run_ids must be unique"
     for c in cfgs:
         assert c["batch_size"] * c["grad_accum"] == 32, \
             f"{c['run_id']}: effective batch != 32"
@@ -243,15 +290,34 @@ def generate(check: bool = False) -> int:
         if c["control_id"] is not None:
             assert c["control_id"] != c["run_id"], f"self-control: {c['run_id']}"
             assert c["control_id"] in ids, f"unknown control {c['control_id']} for {c['run_id']}"
-    # zero duplicate (dataset, encoder, task_mode, seg_loss, grad_method,
-    # img_size, no_macenko) tuples -- the 38 arms must be distinct experiments
-    sigs = [(c["dataset"], c["encoder"], c["task_mode"], c["seg_loss"],
-             c["grad_method"], c["img_size"], c["no_macenko"]) for c in cfgs]
-    assert len(set(sigs)) == len(cfgs), "duplicate (ds,enc,mode,loss,gm,size,mac) config"
-    # Block D raw-image check: every panda arm (A/C/D) must be --no-macenko
+    # zero duplicate config signatures -- the 45 arms must be distinct experiments
+    sigs = [
+        (
+            c["dataset"],
+            c["encoder"],
+            c["task_mode"],
+            c["seg_loss"],
+            c["grad_method"],
+            c["img_size"],
+            c["no_macenko"],
+            bool(c.get("no_skip_connections", False)),
+            c.get("lambda_seg"),
+            c.get("lambda_cls"),
+        )
+        for c in cfgs
+    ]
+    assert len(set(sigs)) == len(cfgs), (
+        "duplicate (ds,enc,mode,loss,gm,size,mac,noskip,lambda_seg,lambda_cls) config"
+    )
+    # Raw-image vs Macenko guard: *_macenko arms must have no_macenko=False, while
+    # raw arms (A, C, D, noskip, lambda_*) must have no_macenko=True.
     for c in cfgs:
-        if c["dataset"] == "panda":
-            assert c["no_macenko"], f"{c['run_id']}: panda must be raw (--no-macenko)"
+        if c["run_id"].endswith("_macenko"):
+            assert not c["no_macenko"], f"{c['run_id']}: *_macenko arm must have no_macenko=False"
+        elif c["block"] in ("A", "C", "D") and c["dataset"] in ("tcga", "panda", "pannuke"):
+            assert c["no_macenko"], f"{c['run_id']}: raw arm must be --no-macenko"
+        elif c["run_id"].endswith(("_noskip", "_lambda_1_1", "_lambda_10_1", "_lambda_1_10")):
+            assert c["no_macenko"], f"{c['run_id']}: raw arm must be --no-macenko"
 
     # ---- main.py CLI alignment: every flag we emit must exist in main.py ----
     sys.path.insert(0, str(ROOT))  # main.py imports `src.*`
@@ -308,7 +374,7 @@ print("OK")
 
     L: list[str] = []
     L.append("#!/usr/bin/env bash")
-    L.append("# run_campaign2_gpu.sh -- Campaign II: 38 configs x 5 folds = 190 runs")
+    L.append("# run_campaign2_gpu.sh -- Campaign II: 45 configs x 5 folds = 225 runs")
     L.append("#")
     L.append("# GENERATED by scripts/generate_campaign2_launcher.py -- do not edit")
     L.append("# by hand; regenerate instead. Every flag is audited against")
@@ -323,58 +389,60 @@ print("OK")
     L.append("#          D: panda x {mobilenet_v2,vgg16} x {256px,512px}")
     L.append("#                                        (4  configs / 20 folds;")
     L.append("#             512px = --batch-size 16 --grad-accum 2)")
+    L.append("#          E: targeted ablations (Macenko on PANDA/PanNuke mobilenet_v2,")
+    L.append("#             noskip on TCGA/PANDA mobilenet_v2, loss ratios 1:1 / 10:1 / 1:10")
+    L.append("#             on PANDA vgg16)                  (7  configs / 35 folds)")
     L.append("#")
     L.append("# Protocol: lr=1e-4, epochs=40, patience=8, static 5:1")
-    L.append("# (lambda-seg/cls from phase v2.1), --eval-protocol")
-    L.append("# inner_val_outer_test, --deterministic, seed=42.")
-    L.append("# tcga/panda/pannuke runs use --no-macenko (raw-image arms;")
-    L.append("# PANDA/PanNuke otherwise default to preprocessed_macenko).")
-    L.append("# --save-best-pt on the 4 Block-A joint baselines + Block B.")
+    L.append("# (lambda-seg/cls from phase v2.1 unless overridden in Block E),")
+    L.append("# --eval-protocol inner_val_outer_test, --deterministic, seed=42.")
+    L.append("# Raw arms use --no-macenko; Block E *_macenko arms omit it.")
+    L.append("# --save-best-pt on the 8 Block-A joint baselines + Block B.")
     L.append("#")
     L.append("# Usage:")
-    L.append("#   bash scripts/run_campaign2_gpu.sh smoke   # 4 representative runs,")
-    L.append("#                                            #   --epochs 2 --fold 0 --smoke-test")
-    L.append("#                                            #   -> results/campaign2_smoke_test (quarantined)")
-    L.append("#   bash scripts/run_campaign2_gpu.sh A|B|C|D   # one block")
-    L.append("#   bash scripts/run_campaign2_gpu.sh all    # everything (default)")
+    L.append("#   bash scripts/run_campaign2_gpu.sh smoke     # 4 representative runs,")
+    L.append("#                                              #   --epochs 2 --fold 0 --smoke-test")
+    L.append("#                                              #   -> results/campaign2_smoke_test (quarantined)")
+    L.append("#   bash scripts/run_campaign2_gpu.sh A|B|C|D|E # one block")
+    L.append("#   bash scripts/run_campaign2_gpu.sh all       # everything (default)")
     L.append("#")
     L.append("# WSL hardening: NO_ALBUMENTATIONS_UPDATE=1 (no PyPI probe at import);")
-    L.append("# --num-workers 2 on every run (MAX_JOBS<=2 concurrent x 2 workers stays")
-    L.append("# inside WSL RAM). HF_HUB_OFFLINE=1 is exported only when both SMP")
-    L.append("# encoder weight sets (vgg16/mobilenet_v2 .imagenet) are verified in")
-    L.append("# the local HF cache at generation time.")
+    L.append("# --num-workers 2 on every run. Dynamic concurrency limits via")
+    L.append("# MAX_JOBS_STD (default 3) and MAX_JOBS_512 (default 1).")
     L.append("export NO_ALBUMENTATIONS_UPDATE=1")
     if HF_OFFLINE_OK:
         L.append("export HF_HUB_OFFLINE=1")
+    L.append('MAX_JOBS_STD="${MAX_JOBS_STD:-3}"')
+    L.append('MAX_JOBS_512="${MAX_JOBS_512:-1}"')
     L.append("")
-    L.append("# 38-config audit table (1=no/true):")
+    L.append("# 45-config audit table (1=no/true):")
     L += audit_table(cfgs)
     L.append("")
-    L.append("# Job limits: 2 concurrent jobs for 128-256px blocks, 1 for 512px.")
+    L.append("# Job limits: MAX_JOBS_STD concurrent jobs for 128-256px blocks, MAX_JOBS_512 for 512px.")
     L.append("# Re-runs are safe: each fold is skipped if its fold_metrics.json exists.")
     L.append("set -u")
     L.append("cd \"$(dirname \"${BASH_SOURCE[0]}\")/..\"")
-    L.append("PYTHON=\"${PYTHON:-venv/bin/python}\"")
     L.append("")
-    for block_fn, configs, limit in (
-        ("block_A", _a_configs(), 2),
-        ("block_B", _b_configs(), 2),
-        ("block_C", _c_configs(), 2),
-        ("block_D", _d_configs(), None),  # per-config: 1 for 512px, else 2
+    for block_fn, configs, use_dynamic_512 in (
+        ("block_A", _a_configs(), False),
+        ("block_B", _b_configs(), False),
+        ("block_C", _c_configs(), False),
+        ("block_D", _d_configs(), True),
+        ("block_E", _e_configs(), False),
     ):
         L.append(f"{block_fn}() {{")
         L.append(f"  # block {block_fn[-1]}")
         L.append("  local FAIL=0 PIDS=()")
         for c in configs:
-            lim = 1 if (limit is None and c["img_size"] == 512) else (limit or 2)
-            L.append(f"  echo \"== {c['run_id']} (max_jobs={lim})\"")
+            lim_expr = "${MAX_JOBS_512}" if (use_dynamic_512 and c["img_size"] == 512) else "${MAX_JOBS_STD}"
+            L.append(
+                f'  while [ $(jobs -rp | wc -l) -ge "{lim_expr}" ]; do wait -n || FAIL=1; done'
+            )
+            L.append(f"  echo \"== {c['run_id']} (max_jobs={lim_expr})\"")
             L.append("  (")
             L += [f"    {l}" for l in job_lines(c)]
             L.append("  ) &")
             L.append("  PIDS+=($!)")
-            L.append(
-                f"  if [ $(jobs -rp | wc -l) -ge {lim} ]; then wait -n || FAIL=1; fi"
-            )
         L.append('  for pid in "${PIDS[@]}"; do wait "$pid" || FAIL=1; done')
         L.append(
             f'  if [ "$FAIL" -eq 1 ]; then'
@@ -385,15 +453,19 @@ print("OK")
         L.append("")
     L.append("smoke() {")
     L.append("  # 4 representative runs: --epochs 2 --fold 0 --smoke-test")
+    L.append(
+        '  trap \'trap - RETURN; if [ "${KEEP_SMOKE_DIR:-0}" != "1" ]; then '
+        'rm -rf results/campaign2_smoke_test/; fi\' RETURN'
+    )
     L.append("  local FAIL=0 PIDS=()")
     smoke_cfgs = [c for c in cfgs if c["run_id"] in SMOKE_RUN_IDS]
     for c in smoke_cfgs:
+        L.append('  while [ $(jobs -rp | wc -l) -ge "${MAX_JOBS_STD}" ]; do wait -n || FAIL=1; done')
         L.append(f"  echo \"== SMOKE: {c['run_id']}\"")
         L.append("  (")
         L += [f"    {l}" for l in smoke_job(c)]
         L.append("  ) &")
         L.append("  PIDS+=($!)")
-        L.append('  if [ $(jobs -rp | wc -l) -ge 2 ]; then wait -n || FAIL=1; fi')
     L.append('  for pid in "${PIDS[@]}"; do wait "$pid" || FAIL=1; done')
     L.append(
         '  if [ "$FAIL" -eq 1 ]; then'
@@ -407,18 +479,10 @@ print("OK")
     L.append("  B|b)   block_B || exit 1 ;;")
     L.append("  C|c)   block_C || exit 1 ;;")
     L.append("  D|d)   block_D || exit 1 ;;")
-    L.append("  all)   block_A || exit 1; block_B || exit 1; block_C || exit 1; block_D || exit 1 ;;")
-    L.append("  *) echo \"usage: $0 {smoke|A|B|C|D|all}\" >&2; exit 2 ;;")
+    L.append("  E|e)   block_E || exit 1 ;;")
+    L.append("  all)   block_A || exit 1; block_B || exit 1; block_C || exit 1; block_D || exit 1; block_E || exit 1 ;;")
+    L.append("  *) echo \"usage: $0 {smoke|A|B|C|D|E|all}\" >&2; exit 2 ;;")
     L.append("esac")
-    L.append("")
-
-    # Clean up any partial smoke-test artifacts before exit (they are 2-epoch
-    # quarantined probes; leftover partial folds would trip the smoke
-    # skip-if-done check on the next run).
-    L.append('if [ -d "results/campaign2_smoke_test" ]; then')
-    L.append("  echo \"[cleanup] removing partial results/campaign2_smoke_test/\"")
-    L.append("  rm -rf results/campaign2_smoke_test")
-    L.append("fi")
     L.append("")
 
     text = "\n".join(L)
