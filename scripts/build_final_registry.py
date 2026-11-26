@@ -43,6 +43,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import csv
 import hashlib
 import json
 import math
@@ -59,8 +60,10 @@ from sklearn import metrics as skm
 ROOT = Path(__file__).resolve().parent.parent
 RESULTS = ROOT / "results"
 C2_DEFAULT = RESULTS / "campaign2_controlled"
+PANDA_TRAIN_CSV = ROOT / "data" / "PANDA" / "train.csv"
 N_BOOT_DEFAULT = 10_000
 ALPHA = 0.05
+_PANDA_PROVIDER_CACHE: dict[tuple[Path, int], dict[str, str]] = {}
 
 # ---------------------------------------------------------------------------
 # checksums
@@ -290,8 +293,9 @@ def summarize_grad_logs(
     grad_logs_by_fold: dict[int, list[dict]],
     folds: dict[int, dict],
 ) -> dict | None:
-    """Summarize grad_log.jsonl per epoch and overall across completed folds."""
+    """Summarize grad_log.jsonl per epoch, at best_epoch, and overall across completed folds."""
     all_recs: list[dict] = []
+    best_recs: list[dict] = []
     by_epoch: dict[int, list[dict]] = {}
     final_w_seg_vals: list[float] = []
     final_w_cls_vals: list[float] = []
@@ -312,6 +316,19 @@ def summarize_grad_logs(
             final_w_seg_vals.append(float(ws))
         if wc is not None:
             final_w_cls_vals.append(float(wc))
+
+        best_ep = fm.get("best_epoch")
+        best_rec = None
+        if best_ep is not None:
+            try:
+                best_ep_i = int(best_ep)
+                for rec in recs:
+                    if rec.get("epoch") is not None and int(rec.get("epoch")) == best_ep_i:
+                        best_rec = rec
+                        break
+            except (TypeError, ValueError):
+                best_rec = None
+        best_recs.append(best_rec if best_rec is not None else last)
 
     if not all_recs:
         return None
@@ -334,6 +351,7 @@ def summarize_grad_logs(
     overall["n_records"] = len(all_recs)
     overall["final_w_seg"] = _mean_finite(final_w_seg_vals)
     overall["final_w_cls"] = _mean_finite(final_w_cls_vals)
+    overall["at_best_epoch"] = _agg_block(best_recs)
 
     per_epoch = {}
     for ep in sorted(by_epoch):
@@ -474,7 +492,94 @@ def _aggregate_disaggregated(
     return out
 
 
-def run_metrics_from_folds(folds: dict[int, dict], npz: dict[int, dict], n_boot: int) -> dict:
+def load_panda_provider_map(csv_path: Path | None = None) -> dict[str, str]:
+    """Lazily load PANDA image_id -> data_provider mapping (no-op if missing)."""
+    path = csv_path if csv_path is not None else PANDA_TRAIN_CSV
+    if not path.is_file():
+        return {}
+    key = (path, path.stat().st_mtime_ns)
+    if key in _PANDA_PROVIDER_CACHE:
+        return _PANDA_PROVIDER_CACHE[key]
+    mapping: dict[str, str] = {}
+    with path.open("r", newline="", encoding="utf-8") as f:
+        reader = csv.DictReader(f)
+        for row in reader:
+            img_id = (row.get("image_id") or "").strip()
+            prov = (row.get("data_provider") or "").strip().lower()
+            if img_id and prov:
+                mapping[img_id] = prov
+    _PANDA_PROVIDER_CACHE[key] = mapping
+    return mapping
+
+
+def _lookup_panda_provider(cid: object, id_to_provider: dict[str, str]) -> str | None:
+    """Resolve a PANDA case_id (stem, filename, or *_image) to its provider."""
+    s = str(cid).strip()
+    if not s:
+        return None
+    for cand in (s, Path(s).stem):
+        if cand in id_to_provider:
+            return id_to_provider[cand]
+        if cand.endswith("_image"):
+            base = cand[:-6]
+            if base in id_to_provider:
+                return id_to_provider[base]
+    return None
+
+
+def _compute_provider_stratified(
+    case_ids_all: list,
+    yt_all: np.ndarray,
+    yp_all: np.ndarray,
+    vf_aligned: np.ndarray,
+    vd: np.ndarray,
+    vd0: np.ndarray,
+    id_to_provider: dict[str, str],
+    n_cls: int,
+) -> dict[str, dict]:
+    """Partition pooled PANDA outer-test predictions into karolinska/radboud metrics."""
+    provs = np.array([_lookup_panda_provider(c, id_to_provider) or "" for c in case_ids_all], dtype=object)
+    labels = list(range(max(2, int(n_cls))))
+    out: dict[str, dict] = {}
+    for prov in ("karolinska", "radboud"):
+        mask = provs == prov
+        n = int(mask.sum())
+        if n == 0:
+            continue
+        yt_p = yt_all[mask]
+        yp_p = yp_all[mask]
+        acc_p = float((yt_p == yp_p).mean())
+        pcf_p = skm.f1_score(yt_p, yp_p, labels=labels, average=None, zero_division=0)
+        mf1_p = float(np.mean(np.asarray(pcf_p, dtype=np.float64)))
+        qwk_p: float | None = None
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                q = float(skm.cohen_kappa_score(yt_p, yp_p, weights="quadratic"))
+            if math.isfinite(q):
+                qwk_p = q
+        except ValueError:
+            qwk_p = None
+        vf_p = vf_aligned[mask]
+        vf_fin = vf_p[np.isfinite(vf_p)]
+        out[prov] = {
+            "n": n,
+            "accuracy": acc_p,
+            "macro_f1": mf1_p,
+            "qwk": qwk_p,
+            "dice_fg_present": float(vf_fin.mean()) if vf_fin.size > 0 else None,
+            "dice_all_empty1": float(vd[mask].mean()),
+            "dice_all_empty0": float(vd0[mask].mean()),
+        }
+    return out
+
+
+def run_metrics_from_folds(
+    folds: dict[int, dict],
+    npz: dict[int, dict],
+    n_boot: int,
+    id_to_provider: dict[str, str] | None = None,
+) -> dict:
     """Fold-level mean+/-SD and pooled cluster bootstrap for one campaign2 run."""
     fold_dice = [folds[k]["metrics"]["final_test"]["dice"]
                  for k in sorted(folds)
@@ -482,6 +587,9 @@ def run_metrics_from_folds(folds: dict[int, dict], npz: dict[int, dict], n_boot:
     fold_acc = [folds[k]["metrics"]["final_test"]["acc"]
                 for k in sorted(folds)
                 if "acc" in (folds[k]["metrics"].get("final_test") or {})]
+    mean_best_ep, sd_best_ep = _mean_sd_finite(
+        [folds[k]["metrics"].get("best_epoch") for k in sorted(folds)]
+    )
 
     out: dict = {
         "n_folds_completed": len(folds),
@@ -491,6 +599,8 @@ def run_metrics_from_folds(folds: dict[int, dict], npz: dict[int, dict], n_boot:
         "sd_dice": float(np.std(fold_dice, ddof=1)) if len(fold_dice) > 1 else 0.0,
         "mean_acc": float(np.mean(fold_acc)) if fold_acc else None,
         "sd_acc": float(np.std(fold_acc, ddof=1)) if len(fold_acc) > 1 else 0.0,
+        "mean_best_epoch": mean_best_ep,
+        "sd_best_epoch": sd_best_ep,
     }
 
     dataset = "unknown"
@@ -501,9 +611,9 @@ def run_metrics_from_folds(folds: dict[int, dict], npz: dict[int, dict], n_boot:
             break
 
     # pooled outer-test cases across folds, with cluster ids
-    vals_d1, vals_d0, vals_fg, vals_acc = [], [], [], []
+    vals_d1, vals_d0, vals_fg, vals_fg_aligned, vals_acc = [], [], [], [], []
     vals_yt, vals_yp, vals_egt, vals_epred = [], [], [], []
-    clusters_all, clusters_fg = [], []
+    clusters_all, clusters_fg, case_ids_all = [], [], []
     case_n = 0
     for k in sorted(npz):
         z = npz[k]
@@ -514,12 +624,16 @@ def run_metrics_from_folds(folds: dict[int, dict], npz: dict[int, dict], n_boot:
         vals_d0 += list(z["dice_all0"])
         if z["dice_fg"] is not None:
             vals_fg += list(z["dice_fg"])
+            vals_fg_aligned += list(z["dice_fg"])
             clusters_fg += clu_k
+        else:
+            vals_fg_aligned += [float("nan")] * len(z["dice_all1"])
         vals_yt += list(z["y_true"])
         vals_yp += list(z["y_pred"])
         vals_egt += list(z["empty_gt"])
         vals_epred += list(z["empty_pred"])
         vals_acc += list((z["y_true"] == z["y_pred"]).astype(float))
+        case_ids_all += list(cids)
         case_n += len(cids)
         clusters_all += clu_k
 
@@ -527,6 +641,7 @@ def run_metrics_from_folds(folds: dict[int, dict], npz: dict[int, dict], n_boot:
     vd = np.asarray(vals_d1, dtype=np.float64)
     vd0 = np.asarray(vals_d0, dtype=np.float64)
     vf = np.asarray(vals_fg, dtype=np.float64)
+    vf_aligned = np.asarray(vals_fg_aligned, dtype=np.float64)
     vegt = np.asarray(vals_egt, dtype=bool)
     vepred = np.asarray(vals_epred, dtype=bool)
     yt_all = np.asarray(vals_yt, dtype=np.int64)
@@ -556,6 +671,21 @@ def run_metrics_from_folds(folds: dict[int, dict], npz: dict[int, dict], n_boot:
 
     out["classification"] = _aggregate_classification(folds, yt_all, yp_all, dataset)
     out["disaggregated"] = _aggregate_disaggregated(folds, vd, vd0, vf, vegt, vepred)
+
+    if dataset == "panda":
+        prov_map = load_panda_provider_map() if id_to_provider is None else id_to_provider
+        if prov_map and case_ids_all and vd.size == len(case_ids_all):
+            n_cls = len(out["classification"].get("per_class_f1") or []) or max(
+                int(yt_all.max(initial=0)) + 1,
+                int(yp_all.max(initial=0)) + 1,
+                2,
+            )
+            prov_strat = _compute_provider_stratified(
+                case_ids_all, yt_all, yp_all, vf_aligned, vd, vd0, prov_map, n_cls
+            )
+            if prov_strat:
+                out["provider_stratified"] = prov_strat
+
     return out
 
 
@@ -610,7 +740,9 @@ def paired_comparison(run_a: dict, npz_a: dict[int, dict],
                 ds = fm["dataset"]
                 break
     ds = ds or "unknown"
-    out: dict = {"arm": run_a.get("run_id"), "control": run_c.get("run_id"),
+    arm_id = (run_a.get("run_config") or {}).get("run_id") or run_a.get("run_id")
+    ctrl_id = (run_c.get("run_config") or {}).get("run_id") or run_c.get("run_id")
+    out: dict = {"arm": arm_id, "control": ctrl_id,
                  "matched_pairs_by_fold": {}}
     a_all: dict[str, list] = {
         "dice_fg_a": [], "dice_fg_c": [],
@@ -906,11 +1038,14 @@ def main() -> int:
         runs_out[run_id]["k_folds"] = k_folds
 
     # ---- per-run analysis ----
+    prov_arg: dict[str, str] | None = {} if args.mock_dir is not None else None
     for run_id, r in runs_out.items():
         npz_cache[run_id] = r.pop("npz", {})
         grad_log_cache[run_id] = r.pop("grad_logs", {})
         if r["folds"]:
-            r["stats"] = run_metrics_from_folds(r["folds"], npz_cache[run_id], n_boot)
+            r["stats"] = run_metrics_from_folds(
+                r["folds"], npz_cache[run_id], n_boot, id_to_provider=prov_arg
+            )
         gsum = summarize_grad_logs(grad_log_cache[run_id], r["folds"])
         if gsum is not None:
             r["grad_log"] = gsum
@@ -999,6 +1134,340 @@ def _ci_pair(ci) -> tuple[float, float]:
     return (float("nan"), float("nan"))
 
 
+def _fmt_ci(val, ci, spec: str = ".4f") -> str:
+    """Format ``mean [lo, hi]`` safely, omitting CI bracket when unavailable."""
+    m = _fmt(val, spec)
+    lo, hi = _ci_pair(ci)
+    lo_s, hi_s = _fmt(lo, spec), _fmt(hi, spec)
+    if lo_s == "n/a" or hi_s == "n/a":
+        return m
+    return f"{m} [{lo_s}, {hi_s}]"
+
+
+def _run_meta(run_id: str, r: dict) -> dict[str, object]:
+    """Extract uniform dataset/encoder/mode/ablation metadata for one run."""
+    cfg = r.get("run_config") if isinstance(r.get("run_config"), dict) else {}
+    folds = r.get("folds") if isinstance(r.get("folds"), dict) else {}
+    first_fm: dict = {}
+    for k in sorted(folds):
+        fm = (folds[k] or {}).get("metrics") or {}
+        if fm:
+            first_fm = fm
+            break
+    ds = cfg.get("dataset") or first_fm.get("dataset") or run_id.split("_")[0]
+    enc = cfg.get("encoder") or (
+        "mobilenet_v2" if "mobilenet_v2" in run_id else ("vgg16" if "vgg16" in run_id else "n/a")
+    )
+    mode = cfg.get("task_mode") or first_fm.get("task_mode") or "n/a"
+    seg_loss = cfg.get("seg_loss") or "default"
+    grad_method = cfg.get("grad_method") or first_fm.get("grad_method") or "static"
+    img_size = cfg.get("img_size") or first_fm.get("img_size")
+    if img_size is None and ds == "panda":
+        img_size = 128
+    return {
+        "dataset": ds,
+        "encoder": enc,
+        "task_mode": mode,
+        "seg_loss": seg_loss,
+        "grad_method": grad_method,
+        "img_size": img_size,
+        "control_id": cfg.get("control_id"),
+    }
+
+
+def _run_metrics_cells(r: dict) -> dict[str, str]:
+    """Extract null-safe formatted summary cells for one Campaign II run."""
+    st = r.get("stats") or {}
+    cls_s = st.get("classification") or {}
+    dis_s = st.get("disaggregated") or {}
+    pa = st.get("pooled_acc") or {}
+    pd = st.get("pooled_dice") or {}
+    fgi = st.get("pooled_dice_fg") or {}
+    glog = r.get("grad_log") or {}
+    gbest = glog.get("at_best_epoch") or {}
+
+    acc_val = pa.get("mean") if pa.get("mean") is not None else st.get("mean_acc")
+    fg_val = fgi.get("mean")
+    if fg_val is None:
+        fg_val = dis_s.get("dice_fg_present")
+    if fg_val is None:
+        fg_val = dis_s.get("dice_pos_only")
+    q_emp = dis_s.get("q_empty")
+    if q_emp is None:
+        q_emp = dis_s.get("q_empty_fg")
+    d1_val = dis_s.get("dice_all_empty1")
+    if d1_val is None:
+        d1_val = pd.get("mean") if pd.get("mean") is not None else st.get("mean_dice")
+
+    return {
+        "acc_ci": _fmt_ci(acc_val, pa.get("bootstrap_ci95")),
+        "macro_f1": _fmt(cls_s.get("macro_f1")),
+        "qwk": _fmt(cls_s.get("qwk")),
+        "dice_fg_ci": _fmt_ci(fg_val, fgi.get("bootstrap_ci95")),
+        "q_empty": _fmt(q_emp),
+        "dice_e1": _fmt(d1_val),
+        "best_cos": _fmt(gbest.get("mean_cos_sim"), ".3f"),
+        "best_conf": _fmt(gbest.get("conflict_rate"), ".2f"),
+        "all_cos": _fmt(glog.get("mean_cos_sim"), ".3f"),
+        "all_conf": _fmt(glog.get("conflict_rate"), ".2f"),
+        "final_w_seg": _fmt(glog.get("final_w_seg"), ".3f"),
+        "final_w_cls": _fmt(glog.get("final_w_cls"), ".3f"),
+        "best_ep": _fmt(st.get("mean_best_epoch"), ".1f"),
+    }
+
+
+def _fmt_paired_metric(cp: dict | None, kind: str, is_control: bool = False) -> str:
+    """Format one paired delta cell ``Δ [lo, hi] (p=...)`` safely."""
+    if is_control:
+        return "— (control)"
+    if not cp:
+        return "—"
+    if "no matched" in cp.get("verdict", ""):
+        return str(cp["verdict"])
+    if kind == "acc":
+        cls = cp.get("classification") or {}
+        mc = cls.get("mcnemar") or {}
+        lo, hi = _ci_pair(cls.get("delta_acc_bootstrap_ci95"))
+        return (
+            f"{_fmt(cls.get('delta_acc'), '+.4f')} [{_fmt(lo, '+.4f')}, {_fmt(hi, '+.4f')}] "
+            f"(p={_fmt(mc.get('p_mid'), '.2e')})"
+        )
+    blk = cp.get(kind) or {}
+    w = blk.get("wilcoxon_signed_rank") or {}
+    lo, hi = _ci_pair(blk.get("delta_bootstrap_ci95"))
+    return (
+        f"{_fmt(blk.get('delta'), '+.4f')} [{_fmt(lo, '+.4f')}, {_fmt(hi, '+.4f')}] "
+        f"(p={_fmt(w.get('p'), '.2e')})"
+    )
+
+
+def _fmt_paired_joint_summary(cp: dict | None, is_control: bool = False) -> str:
+    """Compact paired summary (Δacc + Δdice_fg) for Block A vs joint control."""
+    if is_control:
+        return "— (control)"
+    if not cp:
+        return "—"
+    if "no matched" in cp.get("verdict", ""):
+        return str(cp["verdict"])
+    return f"Δacc {_fmt_paired_metric(cp, 'acc')}; Δdice_fg {_fmt_paired_metric(cp, 'dice_fg')}"
+
+
+def _append_block_a_md(L: list[str], runs: dict[str, dict], comps: dict[str, dict]) -> None:
+    block_a_ids = [
+        f"{ds}_{enc}_{mode}"
+        for ds in ("tcga", "siim", "panda", "pannuke")
+        for enc in ("mobilenet_v2", "vgg16")
+        for mode in ("joint", "cls_only", "seg_only")
+    ]
+    present = [rid for rid in block_a_ids if rid in runs]
+    if not present:
+        return
+    L.append("\n### Block A — Core Multi-Task vs Single-Task Matrix (24 configs)\n")
+    L.append(
+        "| dataset | encoder | task_mode | status | Acc (95% CI) | Macro-F1 | QWK | "
+        "Dice_pos/fg (95% CI) | q_empty | Dice_empty1 | @best cos_sim | conflict_rate | "
+        "Paired Δ vs joint (95% CI, p) |"
+    )
+    L.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+    for rid in present:
+        r = runs[rid]
+        meta = _run_meta(rid, r)
+        c = _run_metrics_cells(r)
+        is_ctrl = meta["task_mode"] == "joint" or meta["control_id"] is None
+        p_txt = _fmt_paired_joint_summary(comps.get(rid), is_control=is_ctrl)
+        L.append(
+            f"| {meta['dataset']} | {meta['encoder']} | {meta['task_mode']} | {r.get('status')} "
+            f"| {c['acc_ci']} | {c['macro_f1']} | {c['qwk']} "
+            f"| {c['dice_fg_ci']} | {c['q_empty']} | {c['dice_e1']} "
+            f"| {c['best_cos']} | {c['best_conf']} | {p_txt} |"
+        )
+
+
+def _append_block_b_md(L: list[str], runs: dict[str, dict], comps: dict[str, dict]) -> None:
+    block_b_arms = [
+        f"siim_{enc}_{loss}"
+        for enc in ("mobilenet_v2", "vgg16")
+        for loss in ("bce_dice", "focal_tversky")
+    ]
+    if not any(rid in runs for rid in block_b_arms):
+        return
+    ordered = [
+        rid
+        for enc in ("mobilenet_v2", "vgg16")
+        for rid in (f"siim_{enc}_joint", f"siim_{enc}_bce_dice", f"siim_{enc}_focal_tversky")
+        if rid in runs
+    ]
+    L.append("\n### Block B — SIIM Empty-Slice Loss Ablations vs Joint Controls\n")
+    L.append(
+        "| run_id | encoder | seg_loss | control | status | Acc (95% CI) | Macro-F1 | "
+        "Dice_pos/fg (95% CI) | q_empty | Dice_empty1 | Δacc vs joint [95% CI] (p) | "
+        "Δdice_fg vs joint [95% CI] (p) | Δdice_empty1 vs joint [95% CI] (p) |"
+    )
+    L.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+    for rid in ordered:
+        r = runs[rid]
+        meta = _run_meta(rid, r)
+        c = _run_metrics_cells(r)
+        is_ctrl = rid.endswith("_joint")
+        cp = comps.get(rid)
+        L.append(
+            f"| {rid} | {meta['encoder']} | {meta['seg_loss']} | {meta['control_id']} | {r.get('status')} "
+            f"| {c['acc_ci']} | {c['macro_f1']} | {c['dice_fg_ci']} | {c['q_empty']} | {c['dice_e1']} "
+            f"| {_fmt_paired_metric(cp, 'acc', is_ctrl)} "
+            f"| {_fmt_paired_metric(cp, 'dice_fg', is_ctrl)} "
+            f"| {_fmt_paired_metric(cp, 'dice_all_empty1', is_ctrl)} |"
+        )
+
+
+def _append_block_c_md(L: list[str], runs: dict[str, dict], comps: dict[str, dict]) -> None:
+    block_c_arms = [
+        f"{ds}_vgg16_{gm}"
+        for ds in ("panda", "tcga")
+        for gm in ("gradnorm_param", "gradnorm_canon", "pcgrad")
+    ]
+    if not any(rid in runs for rid in block_c_arms):
+        return
+    ordered = [
+        rid
+        for ds in ("panda", "tcga")
+        for rid in (
+            f"{ds}_vgg16_joint",
+            f"{ds}_vgg16_gradnorm_param",
+            f"{ds}_vgg16_gradnorm_canon",
+            f"{ds}_vgg16_pcgrad",
+        )
+        if rid in runs
+    ]
+    L.append("\n### Block C — Optimization Dynamics vs Static Joint Controls\n")
+    L.append(
+        "| run_id | dataset | grad_method | control | status | Acc (95% CI) | Macro-F1 | QWK | "
+        "Dice_pos/fg (95% CI) | final_w_seg | final_w_cls | cos_sim (all / @best) | "
+        "conflict_rate (all / @best) | Δacc [95% CI] (p) | Δdice_fg [95% CI] (p) |"
+    )
+    L.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+    for rid in ordered:
+        r = runs[rid]
+        meta = _run_meta(rid, r)
+        c = _run_metrics_cells(r)
+        is_ctrl = rid.endswith("_joint")
+        cp = comps.get(rid)
+        L.append(
+            f"| {rid} | {meta['dataset']} | {meta['grad_method']} | {meta['control_id']} | {r.get('status')} "
+            f"| {c['acc_ci']} | {c['macro_f1']} | {c['qwk']} | {c['dice_fg_ci']} "
+            f"| {c['final_w_seg']} | {c['final_w_cls']} "
+            f"| {c['all_cos']} / {c['best_cos']} | {c['all_conf']} / {c['best_conf']} "
+            f"| {_fmt_paired_metric(cp, 'acc', is_ctrl)} "
+            f"| {_fmt_paired_metric(cp, 'dice_fg', is_ctrl)} |"
+        )
+
+
+def _append_block_d_md(L: list[str], runs: dict[str, dict], comps: dict[str, dict]) -> None:
+    block_d_arms = [
+        f"panda_{enc}_{sz}px"
+        for enc in ("mobilenet_v2", "vgg16")
+        for sz in (256, 512)
+    ]
+    if not any(rid in runs for rid in block_d_arms):
+        return
+    ordered = [
+        rid
+        for enc in ("mobilenet_v2", "vgg16")
+        for rid in (f"panda_{enc}_joint", f"panda_{enc}_256px", f"panda_{enc}_512px")
+        if rid in runs
+    ]
+    L.append("\n### Block D — PANDA Resolution Scaling (128 → 256 → 512 px)\n")
+    L.append(
+        "| run_id | encoder | img_size | control | status | Acc (95% CI) | Macro-F1 | QWK | "
+        "Dice_pos/fg (95% CI) | q_empty | Dice_empty1 | Δacc vs control [95% CI] (p) | "
+        "Δdice_fg vs control [95% CI] (p) |"
+    )
+    L.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+    for rid in ordered:
+        r = runs[rid]
+        meta = _run_meta(rid, r)
+        c = _run_metrics_cells(r)
+        is_ctrl = rid.endswith("_joint")
+        cp = comps.get(rid)
+        L.append(
+            f"| {rid} | {meta['encoder']} | {meta['img_size']} | {meta['control_id']} | {r.get('status')} "
+            f"| {c['acc_ci']} | {c['macro_f1']} | {c['qwk']} | {c['dice_fg_ci']} "
+            f"| {c['q_empty']} | {c['dice_e1']} "
+            f"| {_fmt_paired_metric(cp, 'acc', is_ctrl)} "
+            f"| {_fmt_paired_metric(cp, 'dice_fg', is_ctrl)} |"
+        )
+
+
+def _append_block_e_md(L: list[str], runs: dict[str, dict], comps: dict[str, dict]) -> None:
+    specs = [
+        ("panda_mobilenet_v2_joint", "baseline (raw)"),
+        ("panda_mobilenet_v2_macenko", "macenko"),
+        ("panda_mobilenet_v2_noskip", "no_skip_connections"),
+        ("pannuke_mobilenet_v2_joint", "baseline (raw)"),
+        ("pannuke_mobilenet_v2_macenko", "macenko"),
+        ("tcga_mobilenet_v2_joint", "baseline (raw)"),
+        ("tcga_mobilenet_v2_noskip", "no_skip_connections"),
+        ("panda_vgg16_joint", "baseline (λ=5:1)"),
+        ("panda_vgg16_lambda_1_1", "λ_seg:λ_cls = 1:1"),
+        ("panda_vgg16_lambda_10_1", "λ_seg:λ_cls = 10:1"),
+        ("panda_vgg16_lambda_1_10", "λ_seg:λ_cls = 1:10"),
+    ]
+    arm_ids = {rid for rid, lbl in specs if not lbl.startswith("baseline")}
+    if not any(rid in runs for rid in arm_ids):
+        return
+    L.append("\n### Block E — Macenko, No-Skip & Loss-Ratio Ablations vs Matched Controls\n")
+    L.append(
+        "| run_id | dataset | encoder | ablation | control | status | Acc (95% CI) | "
+        "Macro-F1 | QWK | Dice_pos/fg (95% CI) | q_empty | Dice_empty1 | "
+        "Δacc [95% CI] (p) | Paired Δdice_fg [95% CI] (p) | Naive Δdice_empty1 [95% CI] (p) |"
+    )
+    L.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+    for rid, abl_lbl in specs:
+        if rid not in runs:
+            continue
+        r = runs[rid]
+        meta = _run_meta(rid, r)
+        c = _run_metrics_cells(r)
+        is_ctrl = abl_lbl.startswith("baseline")
+        cp = comps.get(rid)
+        L.append(
+            f"| {rid} | {meta['dataset']} | {meta['encoder']} | {abl_lbl} | {meta['control_id']} | {r.get('status')} "
+            f"| {c['acc_ci']} | {c['macro_f1']} | {c['qwk']} | {c['dice_fg_ci']} "
+            f"| {c['q_empty']} | {c['dice_e1']} "
+            f"| {_fmt_paired_metric(cp, 'acc', is_ctrl)} "
+            f"| {_fmt_paired_metric(cp, 'dice_fg', is_ctrl)} "
+            f"| {_fmt_paired_metric(cp, 'dice_all_empty1', is_ctrl)} |"
+        )
+
+
+def _append_panda_provider_md(L: list[str], runs: dict[str, dict]) -> None:
+    rows: list[str] = []
+    for rid in sorted(runs):
+        r = runs[rid]
+        st = r.get("stats") or {}
+        pstrat = st.get("provider_stratified") or {}
+        if not pstrat:
+            continue
+        for prov in ("karolinska", "radboud"):
+            ps = pstrat.get(prov)
+            if not ps:
+                continue
+            rows.append(
+                f"| {rid} | {prov} | {ps.get('n', 'n/a')} "
+                f"| {_fmt(ps.get('accuracy'))} "
+                f"| {_fmt(ps.get('macro_f1'))} "
+                f"| {_fmt(ps.get('qwk'))} "
+                f"| {_fmt(ps.get('dice_fg_present'))} "
+                f"| {_fmt(ps.get('dice_all_empty1'))} "
+                f"| {_fmt(ps.get('dice_all_empty0'))} |"
+            )
+    if not rows:
+        return
+    L.append("\n### PANDA Provider-Stratified Breakdown (Karolinska vs Radboud)\n")
+    L.append("| run_id | provider | n | Accuracy | Macro-F1 | QWK | Dice_fg_present | Dice_empty1 | Dice_empty0 |")
+    L.append("|---|---|---|---|---|---|---|---|---|")
+    L.extend(rows)
+
+
 def write_md(out: Path, reg: dict, n_boot: int) -> None:
     L: list[str] = []
     L.append("# Final registry — summary for the paper writer\n")
@@ -1072,58 +1541,79 @@ def write_md(out: Path, reg: dict, n_boot: int) -> None:
 
     # ---- campaign2 ----
     c2 = reg.get("campaign2", {})
+    runs = c2.get("runs") or {}
+    comps = c2.get("paired_comparisons") or {}
     L.append("\n## Campaign II (controlled, inner_val_outer_test)\n")
     L.append(f"Runs: {c2.get('n_runs_found')} found · {c2.get('n_complete')} complete (5/5 folds) · "
              f"{c2.get('n_partial')} partial\n")
-    if c2.get("runs"):
-        L.append("| run_id | control | status | dice (fold mean±SD) | acc | macro_f1 | qwk | pooled dice [95% CI] | pooled dice_fg | cos_sim (conflict) |")
-        L.append("|---|---|---|---|---|---|---|---|---|---|")
-        for run_id in sorted(c2["runs"]):
-            r = c2["runs"][run_id]
+
+    if runs:
+        _append_block_a_md(L, runs, comps)
+        _append_block_b_md(L, runs, comps)
+        _append_block_c_md(L, runs, comps)
+        _append_block_d_md(L, runs, comps)
+        _append_block_e_md(L, runs, comps)
+        _append_panda_provider_md(L, runs)
+
+        L.append("\n### All Campaign II Runs (full matrix)\n")
+        L.append(
+            "| run_id | control | status | best_ep | dice (fold mean±SD) | acc | macro_f1 | qwk | "
+            "pooled dice [95% CI] | pooled dice_fg [95% CI] | all cos_sim (conflict) | @best cos_sim (conflict) |"
+        )
+        L.append("|---|---|---|---|---|---|---|---|---|---|---|---|")
+        for run_id in sorted(runs):
+            r = runs[run_id]
             st = r.get("stats") or {}
             pd = st.get("pooled_dice") or {}
-            ci_lo, ci_hi = _ci_pair(pd.get("bootstrap_ci95"))
             fgi = st.get("pooled_dice_fg") or {}
-            fg_lo, fg_hi = _ci_pair(fgi.get("bootstrap_ci95"))
             cls_s = st.get("classification") or {}
-            glog = r.get("grad_log") or {}
+            c = _run_metrics_cells(r)
             ctrl = (r.get("run_config") or {}).get("control_id")
             if st:
                 L.append(
-                    f"| {run_id} | {ctrl} | {r.get('status')} "
+                    f"| {run_id} | {ctrl} | {r.get('status')} | {c['best_ep']} "
                     f"| {_fmt(st.get('mean_dice'))}±{_fmt(st.get('sd_dice'))} "
                     f"| {_fmt(st.get('mean_acc'))} "
                     f"| {_fmt(cls_s.get('macro_f1'))} "
                     f"| {_fmt(cls_s.get('qwk'))} "
-                    f"| {_fmt(pd.get('mean'))} [{_fmt(ci_lo)}, {_fmt(ci_hi)}] "
-                    f"| {_fmt(fgi.get('mean'))} [{_fmt(fg_lo)}, {_fmt(fg_hi)}] "
-                    f"| {_fmt(glog.get('mean_cos_sim'), '.3f')} ({_fmt(glog.get('conflict_rate'), '.2f')}) |"
+                    f"| {_fmt_ci(pd.get('mean'), pd.get('bootstrap_ci95'))} "
+                    f"| {_fmt_ci(fgi.get('mean'), fgi.get('bootstrap_ci95'))} "
+                    f"| {c['all_cos']} ({c['all_conf']}) "
+                    f"| {c['best_cos']} ({c['best_conf']}) |"
                 )
             else:
                 L.append(
-                    f"| {run_id} | {ctrl} | {r.get('status')} | — | — | — | — | — | — | — |"
+                    f"| {run_id} | {ctrl} | {r.get('status')} | — | — | — | — | — | — | — | — | — |"
                 )
-    if c2.get("paired_comparisons"):
+
+    if comps:
         L.append("\n### Paired comparisons vs declared controls\n")
-        L.append("| arm | control | Δacc [95% CI] | McNemar p (mid-p) | Δdice_fg [95% CI] | Wilcoxon p |")
-        L.append("|---|---|---|---|---|---|")
-        for run_id in sorted(c2["paired_comparisons"]):
-            cp = c2["paired_comparisons"][run_id]
+        L.append("| arm | control | Δacc [95% CI] | McNemar p (mid-p) | Δdice_fg [95% CI] | Wilcoxon p (fg) | Δdice_empty1 [95% CI] | Wilcoxon p (e1) |")
+        L.append("|---|---|---|---|---|---|---|---|")
+        for run_id in sorted(comps):
+            cp = comps[run_id]
             if "no matched" in cp.get("verdict", ""):
-                L.append(f"| {run_id} | {cp.get('control')} | {cp.get('verdict')} | — | — | — |")
+                L.append(f"| {run_id} | {cp.get('control')} | {cp.get('verdict')} | — | — | — | — | — |")
                 continue
             cls = cp.get("classification") or {}
             mc = cls.get("mcnemar") or {}
             cls_lo, cls_hi = _ci_pair(cls.get("delta_acc_bootstrap_ci95"))
             dfg = cp.get("dice_fg") or {}
             dfg_lo, dfg_hi = _ci_pair(dfg.get("delta_bootstrap_ci95"))
-            w = dfg.get("wilcoxon_signed_rank") or {}
+            wfg = dfg.get("wilcoxon_signed_rank") or {}
+            de1 = cp.get("dice_all_empty1") or {}
+            de1_lo, de1_hi = _ci_pair(de1.get("delta_bootstrap_ci95"))
+            we1 = de1.get("wilcoxon_signed_rank") or {}
+            arm_lbl = cp.get("arm") or run_id
+            ctrl_lbl = cp.get("control") or (runs.get(run_id, {}).get("run_config") or {}).get("control_id")
             L.append(
-                f"| {cp.get('arm', run_id)} | {cp.get('control')} "
+                f"| {arm_lbl} | {ctrl_lbl} "
                 f"| {_fmt(cls.get('delta_acc'))} [{_fmt(cls_lo)}, {_fmt(cls_hi)}] "
                 f"| {_fmt(mc.get('p_mid'), '.2e')} (b={mc.get('b_arm_saves', 'n/a')}, c={mc.get('c_control_saves', 'n/a')}) "
                 f"| {_fmt(dfg.get('delta'))} [{_fmt(dfg_lo)}, {_fmt(dfg_hi)}] "
-                f"| {_fmt(w.get('p'), '.2e')} |"
+                f"| {_fmt(wfg.get('p'), '.2e')} "
+                f"| {_fmt(de1.get('delta'))} [{_fmt(de1_lo)}, {_fmt(de1_hi)}] "
+                f"| {_fmt(we1.get('p'), '.2e')} |"
             )
 
     # ---- checksums ----

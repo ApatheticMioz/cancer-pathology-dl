@@ -1814,6 +1814,182 @@ def test_build_transforms_allow_vflip_toggle():
     assert any(isinstance(t, A.VerticalFlip) for t in tr_with_vf.transforms)
 
 
+def test_build_final_registry_panda_provider_stratified(tmp_path, monkeypatch):
+    """Verify PANDA provider stratification (karolinska/radboud), fold best_epoch
+    stats, @best_epoch grad_log summary, and structured Block A-E writer markdown."""
+    import json as _json
+    import sklearn.metrics as skm
+    from scripts import build_final_registry
+
+    assert build_final_registry.load_panda_provider_map(tmp_path / "missing.csv") == {}
+
+    csv_path = tmp_path / "panda_train.csv"
+    csv_lines = ["image_id,data_provider,isup_grade,gleason_score"]
+    for i in range(6):
+        csv_lines.append(f"k_{i:03d},karolinska,{i},0+0")
+        csv_lines.append(f"r_{i:03d},radboud,{i},3+3")
+    csv_path.write_text("\n".join(csv_lines) + "\n", encoding="utf-8")
+    monkeypatch.setattr(build_final_registry, "PANDA_TRAIN_CSV", csv_path)
+
+    # Fold 0: 3 karolinska (including _image and .png forms) + 3 radboud; best_epoch=2
+    # Fold 1: 3 karolinska + 3 radboud (including _image form); best_epoch=1
+    fold_specs = [
+        (
+            0,
+            2,
+            ["k_000", "k_001_image", "k_002.png", "r_000", "r_001", "r_002"],
+            [0, 1, 2, 0, 1, 2],
+            [0, 1, 2, 0, 1, 0],
+            [np.nan, 0.8, 0.6, np.nan, 0.2, 0.4],
+            [1.0, 0.8, 0.6, 1.0, 0.2, 0.4],
+            [0.0, 0.8, 0.6, 0.0, 0.2, 0.4],
+            [True, False, False, True, False, False],
+            [
+                {"epoch": 1, "mean_cos_sim": 0.1, "conflict_rate": 0.4, "mean_norm_cls": 1.0, "mean_norm_seg": 2.0, "norm_ratio": 0.5, "w_seg": 5.0, "w_cls": 1.0},
+                {"epoch": 2, "mean_cos_sim": 0.6, "conflict_rate": 0.1, "mean_norm_cls": 2.0, "mean_norm_seg": 4.0, "norm_ratio": 0.5, "w_seg": 5.0, "w_cls": 1.0},
+                {"epoch": 3, "mean_cos_sim": -0.2, "conflict_rate": 0.8, "mean_norm_cls": 3.0, "mean_norm_seg": 3.0, "norm_ratio": 1.0, "w_seg": 5.0, "w_cls": 1.0},
+            ],
+        ),
+        (
+            1,
+            1,
+            ["k_003", "k_004", "k_005", "r_003", "r_004_image", "r_005"],
+            [3, 4, 5, 3, 4, 5],
+            [3, 4, 5, 2, 4, 3],
+            [0.7, 0.9, 1.0, 0.3, 0.5, 0.6],
+            [0.7, 0.9, 1.0, 0.3, 0.5, 0.6],
+            [0.7, 0.9, 1.0, 0.3, 0.5, 0.6],
+            [False, False, False, False, False, False],
+            [
+                {"epoch": 1, "mean_cos_sim": 0.4, "conflict_rate": 0.2, "mean_norm_cls": 1.5, "mean_norm_seg": 3.0, "norm_ratio": 0.5, "w_seg": 5.0, "w_cls": 1.0},
+                {"epoch": 2, "mean_cos_sim": -0.5, "conflict_rate": 0.9, "mean_norm_cls": 2.5, "mean_norm_seg": 5.0, "norm_ratio": 0.5, "w_seg": 5.0, "w_cls": 1.0},
+                {"epoch": 3, "mean_cos_sim": 0.0, "conflict_rate": 0.5, "mean_norm_cls": 2.0, "mean_norm_seg": 2.0, "norm_ratio": 1.0, "w_seg": 5.0, "w_cls": 1.0},
+            ],
+        ),
+    ]
+
+    run_dir = tmp_path / "c2_prov" / "panda_vgg16_joint"
+    folds: dict[int, dict] = {}
+    npz_map: dict[int, dict] = {}
+    grad_logs: dict[int, list[dict]] = {}
+    for k, best_ep, cids, yt, yp, dfg, de1, de0, egt, grows in fold_specs:
+        fdir = run_dir / f"fold_{k}"
+        fdir.mkdir(parents=True, exist_ok=True)
+        yt_a = np.asarray(yt, dtype=np.int64)
+        yp_a = np.asarray(yp, dtype=np.int64)
+        dfg_a = np.asarray(dfg, dtype=np.float32)
+        de1_a = np.asarray(de1, dtype=np.float32)
+        de0_a = np.asarray(de0, dtype=np.float32)
+        egt_a = np.asarray(egt, dtype=bool)
+        np.savez(
+            fdir / "test_preds.npz",
+            y_true=yt_a, y_pred=yp_a,
+            y_prob=np.eye(6, dtype=np.float32)[yt_a],
+            per_sample_dice_all1=de1_a,
+            per_sample_dice_all0=de0_a,
+            per_sample_dice_fg=dfg_a,
+            empty_gt=egt_a, empty_pred=egt_a,
+            case_ids=np.asarray(cids, dtype=object),
+            groups=np.asarray(cids, dtype=object),
+        )
+        cls_m = compute_classification_metrics(yt_a, yp_a, num_classes=6, ordinal=True)
+        fin_fg = dfg_a[np.isfinite(dfg_a)]
+        fm = {
+            "run_id": "panda_vgg16_joint", "dataset": "panda", "encoder": "vgg16",
+            "fold": k, "k_folds": 2, "status": "completed", "task_mode": "joint",
+            "grad_method": "static", "best_epoch": best_ep,
+            "final_w_seg": 5.0, "final_w_cls": 1.0,
+            "final_test": {
+                "loss": 0.4, "acc": float((yt_a == yp_a).mean()),
+                "dice": float(de1_a.mean()), "n_test": len(cids),
+                "classification": cls_m,
+                "disaggregated": {
+                    "dice_all_empty1": float(de1_a.mean()),
+                    "dice_all_empty0": float(de0_a.mean()),
+                    "dice_fg_present": float(fin_fg.mean()) if fin_fg.size else None,
+                    "q_empty_fg": 1.0 if egt_a.any() else None,
+                    "empty_gt_frac": float(egt_a.mean()),
+                    "empty_pred_frac": float(egt_a.mean()),
+                },
+            },
+        }
+        (fdir / "fold_metrics.json").write_text(_json.dumps(fm))
+        (fdir / "grad_log.jsonl").write_text("".join(_json.dumps(r) + "\n" for r in grows))
+        folds[k] = {"metrics": fm, "dir": str(fdir)}
+        npz_map[k] = build_final_registry._load_fold_preds(fdir)
+        grad_logs[k] = build_final_registry._load_grad_log(fdir)
+
+    stats = build_final_registry.run_metrics_from_folds(folds, npz_map, n_boot=25)
+    assert stats["mean_best_epoch"] == pytest.approx(1.5)
+    assert stats["sd_best_epoch"] == pytest.approx(float(np.std([2, 1], ddof=1)))
+    assert "provider_stratified" in stats
+
+    pstrat = stats["provider_stratified"]
+    assert set(pstrat.keys()) == {"karolinska", "radboud"}
+
+    kar = pstrat["karolinska"]
+    assert kar["n"] == 6
+    assert kar["accuracy"] == pytest.approx(1.0)
+    assert kar["macro_f1"] == pytest.approx(1.0)
+    assert kar["qwk"] == pytest.approx(1.0)
+    assert kar["dice_fg_present"] == pytest.approx(0.8)
+    assert kar["dice_all_empty1"] == pytest.approx(5.0 / 6.0)
+    assert kar["dice_all_empty0"] == pytest.approx(4.0 / 6.0)
+
+    rad = pstrat["radboud"]
+    rad_yt = np.array([0, 1, 2, 3, 4, 5])
+    rad_yp = np.array([0, 1, 0, 2, 4, 3])
+    rad_expected_f1 = float(np.mean(skm.f1_score(rad_yt, rad_yp, labels=list(range(6)), average=None, zero_division=0)))
+    rad_expected_qwk = float(skm.cohen_kappa_score(rad_yt, rad_yp, weights="quadratic"))
+    assert rad["n"] == 6
+    assert rad["accuracy"] == pytest.approx(0.5)
+    assert rad["macro_f1"] == pytest.approx(rad_expected_f1)
+    assert rad["qwk"] == pytest.approx(rad_expected_qwk)
+    assert rad["dice_fg_present"] == pytest.approx(0.4)
+    assert rad["dice_all_empty1"] == pytest.approx(0.5)
+    assert rad["dice_all_empty0"] == pytest.approx(1.0 / 3.0)
+
+    gsum = build_final_registry.summarize_grad_logs(grad_logs, folds)
+    assert gsum is not None
+    assert gsum["mean_cos_sim"] == pytest.approx((0.1 + 0.6 - 0.2 + 0.4 - 0.5 + 0.0) / 6.0)
+    at_best = gsum["at_best_epoch"]
+    assert at_best["mean_cos_sim"] == pytest.approx(0.5)
+    assert at_best["conflict_rate"] == pytest.approx(0.15)
+    assert at_best["mean_norm_cls"] == pytest.approx(1.75)
+    assert at_best["mean_norm_seg"] == pytest.approx(3.5)
+    assert at_best["norm_ratio"] == pytest.approx(0.5)
+
+    # Verify write_md renders Block A and Provider-Stratified tables cleanly
+    reg_mock = {
+        "generated": "2026-11-26T00:00:00",
+        "schema_version": 2,
+        "registry_sha256": "abc123",
+        "campaign2": {
+            "n_runs_found": 1, "n_complete": 1, "n_partial": 0,
+            "runs": {
+                "panda_vgg16_joint": {
+                    "status": "complete",
+                    "run_config": {
+                        "run_id": "panda_vgg16_joint", "dataset": "panda",
+                        "encoder": "vgg16", "task_mode": "joint", "control_id": None,
+                    },
+                    "stats": stats,
+                    "grad_log": gsum,
+                },
+            },
+            "paired_comparisons": {},
+        },
+        "input_checksums_sha256": {},
+    }
+    md_out = tmp_path / "writer_summary.md"
+    build_final_registry.write_md(md_out, reg_mock, n_boot=25)
+    md_text = md_out.read_text(encoding="utf-8")
+    assert "Block A" in md_text
+    assert "PANDA Provider-Stratified Breakdown" in md_text
+    assert "| panda_vgg16_joint | karolinska | 6 |" in md_text
+    assert "| panda_vgg16_joint | radboud | 6 |" in md_text
+
+
 if __name__ == "__main__":
     import pytest as _pt
     sys.exit(_pt.main(["-v", __file__]))
