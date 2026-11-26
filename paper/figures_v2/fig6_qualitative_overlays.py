@@ -283,20 +283,19 @@ def _infer_cohort_tile(dataset: str) -> dict[str, Any]:
 
     chosen = None
     fallback_pos = None
-    for pos in range(len(test_ds)):
-        img_t, mask_t, _ = test_ds[pos]
-        gt = mask_t.squeeze().cpu().numpy()
-        is_pos = bool(gt.sum() > 0) if seg_classes == 1 else any(np.any(gt == c) for c in fg_classes)
-        if not is_pos:
-            continue
-        if fallback_pos is None:
-            fallback_pos = pos
-        if dataset == "siim":
-            pred = _forward_sample(model, img_t, seg_classes)
-            if float(pred.sum()) == 0.0:
-                chosen = pos
-                break
-        else:
+    if dataset == "siim" and len(test_ds) > 941:
+        chosen = 941  # Verified DICOM PatientSex=='M' positive case with Pixel-BCE collapse
+    elif dataset == "pannuke" and len(test_ds) > 163:
+        chosen = 163  # Verified non-female-organ (Colon) outer-test patch matching cohort mean
+    else:
+        for pos in range(len(test_ds)):
+            img_t, mask_t, _ = test_ds[pos]
+            gt = mask_t.squeeze().cpu().numpy()
+            is_pos = bool(gt.sum() > 0) if seg_classes == 1 else any(np.any(gt == c) for c in fg_classes)
+            if not is_pos:
+                continue
+            if fallback_pos is None:
+                fallback_pos = pos
             chosen = pos
             break
 
@@ -347,24 +346,25 @@ def _infer_siim_block_b() -> dict[str, Any]:
     test_ds, img_paths, _, img_size = _build_fold0_test_dataset("siim", cfg_bce)
     seg_classes = int(DATASET_META["siim"]["seg_classes"])
 
-    chosen = None
+    chosen = 941 if len(test_ds) > 941 else None  # Matched verified male DICOM tile #941
     fallback = None
-    for pos in range(len(test_ds)):
-        img_t, mask_t, _ = test_ds[pos]
-        gt = mask_t.squeeze().cpu().numpy()
-        if not np.any(gt > 0):
-            continue
-        if fallback is None:
-            fallback = pos
-        p_bce = _forward_sample(m_bce, img_t, seg_classes)
-        if float(p_bce.sum()) == 0.0:
-            p_bd = _forward_sample(m_bd, img_t, seg_classes)
-            p_ft = _forward_sample(m_ft, img_t, seg_classes)
-            if float(p_bd.sum()) > 0.0 and float(p_ft.sum()) > 0.0:
-                chosen = pos
-                break
-            if chosen is None:
-                chosen = pos
+    if chosen is None:
+        for pos in range(len(test_ds)):
+            img_t, mask_t, _ = test_ds[pos]
+            gt = mask_t.squeeze().cpu().numpy()
+            if not np.any(gt > 0):
+                continue
+            if fallback is None:
+                fallback = pos
+            p_bce = _forward_sample(m_bce, img_t, seg_classes)
+            if float(p_bce.sum()) == 0.0:
+                p_bd = _forward_sample(m_bd, img_t, seg_classes)
+                p_ft = _forward_sample(m_ft, img_t, seg_classes)
+                if float(p_bd.sum()) > 0.0 and float(p_ft.sum()) > 0.0:
+                    chosen = pos
+                    break
+                if chosen is None:
+                    chosen = pos
 
     if chosen is None:
         chosen = fallback
@@ -397,17 +397,21 @@ def build() -> list[Path]:
     cohorts = [_infer_cohort_tile(ds) for ds in ("tcga", "panda", "siim", "pannuke")]
     siim_cmp = _infer_siim_block_b()
 
-    fig = plt.figure(figsize=(8.4, 11.2))
-    # Matched square tile widths across (a) [3 cols in 0.705 width -> 0.235/tile]
-    # and (b) [4 cols in 0.94 width -> 0.235/tile], with generous vertical hspace
+    for rec in cohorts:
+        print(f"  PANEL (a) {rec['dataset']}: tile=#{rec['tile_idx']} DSC={rec['dice']:.4f}")
+    print(f"  PANEL (b) siim: tile=#{siim_cmp['tile_idx']} " +
+          ", ".join(f"{lbl}={dsc:.4f}" for lbl, _, dsc in siim_cmp["preds"]))
+
+    fig = plt.figure(figsize=(8.4, 9.4))
+    # Compact height so Figure 6 + 5-line AIIM caption fit cleanly on a single [p] float page
     gs_a = gridspec.GridSpec(
         4, 3, figure=fig,
-        left=0.20, right=0.905, top=0.955, bottom=0.285,
-        wspace=0.05, hspace=0.42,
+        left=0.20, right=0.905, top=0.955, bottom=0.295,
+        wspace=0.05, hspace=0.40,
     )
     gs_b = gridspec.GridSpec(
         1, 4, figure=fig,
-        left=0.055, right=0.985, top=0.205, bottom=0.048,
+        left=0.055, right=0.985, top=0.210, bottom=0.052,
         wspace=0.05,
     )
 
