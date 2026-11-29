@@ -100,6 +100,7 @@ NULL_GRAY = "#7F7F7F"
 
 PDF_DPI = 600
 PNG_DPI = 300
+FIG_WIDTH = 10.0
 
 
 # ---------------------------------------------------------------------------
@@ -117,14 +118,15 @@ def apply_aiim_style() -> None:
     rc["font.sans-serif"] = ["DejaVu Sans", "Helvetica", "Arial"]
     rc["mathtext.fontset"] = "cm"
 
-    rc["font.size"] = 8.5
-    rc["axes.titlesize"] = 9.0
+    # Calibrated for FIG_WIDTH = 10.0 in scaled to ~6.6 in LaTeX \textwidth (0.66x)
+    rc["font.size"] = 9.2
+    rc["axes.titlesize"] = 9.8
     rc["axes.titleweight"] = "normal"
-    rc["axes.labelsize"] = 9.0
+    rc["axes.labelsize"] = 9.5
     rc["axes.labelweight"] = "normal"
-    rc["xtick.labelsize"] = 8.0
-    rc["ytick.labelsize"] = 8.0
-    rc["legend.fontsize"] = 7.8
+    rc["xtick.labelsize"] = 8.4
+    rc["ytick.labelsize"] = 8.4
+    rc["legend.fontsize"] = 8.2
 
     # ALWAYS 4-sided boxed axes on quantitative charts (never despine)
     rc["axes.spines.top"] = True
@@ -185,12 +187,60 @@ def box_axes(
     return ax
 
 
+def load_fold_fg_dice(run_id: str) -> list[float]:
+    """Return 5 outer-fold foreground/positive Dice scores (in [0, 100]) from fold_metrics.json."""
+    ds = run_id.split("_")[0]
+    dk = "dice_pos_only" if ds in ("tcga", "siim") else "dice_fg_present"
+    c2_dir = REPO_ROOT / "results" / "campaign2_controlled" / run_id
+    vals: list[float] = []
+    for k in range(5):
+        p = c2_dir / f"fold_{k}" / "fold_metrics.json"
+        if not p.is_file():
+            continue
+        fm = json.loads(p.read_text(encoding="utf-8"))
+        v = safe_float((fm.get("final_test") or {}).get("disaggregated", {}).get(dk))
+        if math.isfinite(v):
+            vals.append(scale_pct(v))
+    return vals
+
+
+def load_grad_weights(run_id: str) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Aggregate 5-fold epoch-wise (w_seg, w_cls) mean and std from grad_log.jsonl."""
+    c2_dir = REPO_ROOT / "results" / "campaign2_controlled" / run_id
+    by_ep_seg: dict[int, list[float]] = {}
+    by_ep_cls: dict[int, list[float]] = {}
+    for k in range(5):
+        p = c2_dir / f"fold_{k}" / "grad_log.jsonl"
+        if not p.is_file():
+            continue
+        for line in p.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            rec = json.loads(line)
+            ep = rec.get("epoch")
+            ws, wc = rec.get("w_seg"), rec.get("w_cls")
+            if ep is not None and ws is not None and wc is not None:
+                by_ep_seg.setdefault(int(ep), []).append(float(ws))
+                by_ep_cls.setdefault(int(ep), []).append(float(wc))
+    if not by_ep_seg:
+        empty = np.array([], dtype=float)
+        return np.array([], dtype=int), empty, empty, empty, empty
+    eps = sorted(by_ep_seg.keys())
+    ep_arr = np.asarray(eps, dtype=int)
+    ws_mean = np.asarray([float(np.mean(by_ep_seg[e])) for e in eps], dtype=float)
+    ws_sd = np.asarray([float(np.std(by_ep_seg[e])) for e in eps], dtype=float)
+    wc_mean = np.asarray([float(np.mean(by_ep_cls[e])) for e in eps], dtype=float)
+    wc_sd = np.asarray([float(np.std(by_ep_cls[e])) for e in eps], dtype=float)
+    return ep_arr, ws_mean, ws_sd, wc_mean, wc_sd
+
+
 def add_panel_label(
     ax: matplotlib.axes.Axes,
     label: str,
     y_offset: float = -0.22,
     x_pos: float = 0.5,
-    fontsize: float = 9.0,
+    fontsize: float = 10.0,
 ) -> matplotlib.text.Text:
     """Place a regular-weight serif panel label ``(a)`` centered below an axis."""
     return ax.text(

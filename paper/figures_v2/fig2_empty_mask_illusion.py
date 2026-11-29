@@ -35,6 +35,7 @@ else:
 
 def _select_siim_runs(registry: dict[str, Any]) -> list[tuple[str, str, dict[str, Any], str, str]]:
     """Return ordered list of (run_id, short_label, run_dict, color, marker) for SIIM."""
+    # Pure TAB10 by intervention; marker/linestyle encodes backbone (V16=circle, MNV2=square)
     specs = [
         ("Joint BCE (V16)", ["siim_vgg16_joint", "siim_vgg16"],
          dict(dataset="siim", encoder="vgg16", task_mode="joint", seg_loss="default",
@@ -47,11 +48,11 @@ def _select_siim_runs(registry: dict[str, Any]) -> list[tuple[str, str, dict[str
         ("Joint BCE (MNV2)", ["siim_mobilenet_v2_joint", "siim_mobilenet_v2"],
          dict(dataset="siim", encoder="mobilenet_v2", task_mode="joint", seg_loss="default",
               grad_method="static", no_skip_connections=False, no_macenko=False),
-         st.TAB10[4], "s"),
+         st.TAB10[3], "s"),
         ("Seg-Only (MNV2)", ["siim_mobilenet_v2_seg_only"],
          dict(dataset="siim", encoder="mobilenet_v2", task_mode="seg_only", seg_loss="default",
               grad_method="static", no_skip_connections=False, no_macenko=False),
-         "#B56576", "s"),
+         st.TAB10[5], "s"),
         ("BCE+Dice (V16)", ["siim_vgg16_bce_dice"],
          dict(dataset="siim", encoder="vgg16", seg_loss="bce_dice"),
          st.TAB10[0], "o"),
@@ -60,10 +61,10 @@ def _select_siim_runs(registry: dict[str, Any]) -> list[tuple[str, str, dict[str
          st.TAB10[2], "o"),
         ("BCE+Dice (MNV2)", ["siim_mobilenet_v2_bce_dice"],
          dict(dataset="siim", encoder="mobilenet_v2", seg_loss="bce_dice"),
-         "#4EB3D3", "s"),
+         st.TAB10[0], "s"),
         ("Focal-Tv (MNV2)", ["siim_mobilenet_v2_focal_tversky"],
          dict(dataset="siim", encoder="mobilenet_v2", seg_loss="focal_tversky"),
-         "#73A857", "s"),
+         st.TAB10[2], "s"),
     ]
     out = []
     seen_ids: set[str] = set()
@@ -98,11 +99,11 @@ def build(registry_path: Path | None = None) -> list[Path]:
     registry = st.load_final_registry(registry_path)
     selected = _select_siim_runs(registry)
 
-    fig = plt.figure(figsize=(12.2, 4.6))
+    fig = plt.figure(figsize=(st.FIG_WIDTH, 4.1))
     outer = gridspec.GridSpec(
         1, 3, figure=fig,
-        left=0.052, right=0.985, top=0.83, bottom=0.23,
-        wspace=0.28, width_ratios=[1.05, 1.25, 1.15],
+        left=0.06, right=0.985, top=0.82, bottom=0.24,
+        wspace=0.28, width_ratios=[1.05, 1.32, 1.15],
     )
     ax_a = fig.add_subplot(outer[0, 0])
     ax_b = fig.add_subplot(outer[0, 1])
@@ -164,13 +165,14 @@ def build(registry_path: Path | None = None) -> list[Path]:
                 continue
             lo_y, hi_y = _err_bounds_pct(rdict, d_all1, "dice_all_empty1", "sd_dice_all_empty1")
             lo_x, hi_x = _err_bounds_pct(rdict, d_pos, "dice_fg", "sd_dice_pos_only")
+            mfc_pt = st.BG_WHITE if marker == "s" else color
             st.plot_ci_errorbar(
                 ax_a, d_pos, d_all1, lo_y, hi_y,
                 xerr_bounds=(lo_x, hi_x),
-                color=color, marker=marker, markersize=5.2, zorder=4,
+                color=color, marker=marker, mfc=mfc_pt, markersize=5.2, zorder=4,
             )
             a_handles.append(
-                Line2D([0], [0], color=color, marker=marker, ls="none", markersize=5.0, label=label)
+                Line2D([0], [0], color=color, marker=marker, mfc=mfc_pt, ls="none", markersize=5.0, label=label)
             )
             pts.append((label, d_pos, d_all1, color))
 
@@ -255,6 +257,16 @@ def build(registry_path: Path | None = None) -> list[Path]:
                 x_idx + offset, vals, yerr=[err_lo, err_hi],
                 fmt="none", ecolor=st.SPINE_BLACK, elinewidth=0.8, capsize=2.0, zorder=4,
             )
+            if key == "dice_pos_only":
+                for xi, (rid_i, _, _, _, _) in enumerate(selected):
+                    v = vals[xi]
+                    eh = err_hi[xi]
+                    ax_b.text(
+                        xi + offset, v + eh + 2.0, f"{v:.1f}",
+                        ha="center", va="bottom", fontsize=5.5, color=st.TAB10[3],
+                        bbox=dict(boxstyle="square,pad=0.05", fc=st.BG_WHITE, ec="none", alpha=0.88),
+                        zorder=5,
+                    )
 
         for xi in range(len(selected) - 1):
             ax_b.axvline(xi + 0.5, color=st.DIVIDER_GRAY, linestyle=":", linewidth=0.8, zorder=1)
@@ -383,8 +395,8 @@ def build(registry_path: Path | None = None) -> list[Path]:
     for ax_p, plbl in [(ax_a, "(a)"), (ax_b, "(b)"), (ax_c_bot, "(c)")]:
         pos = ax_p.get_position()
         fig.text(
-            0.5 * (pos.x0 + pos.x1), 0.025, plbl,
-            ha="center", va="bottom", fontfamily="serif", fontsize=9.0, fontweight="normal",
+            0.5 * (pos.x0 + pos.x1), 0.02, plbl,
+            ha="center", va="bottom", fontfamily="serif", fontsize=10.0, fontweight="normal",
         )
 
     return st.save_figure(fig, "fig2_empty_mask_illusion")

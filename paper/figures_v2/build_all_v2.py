@@ -1,4 +1,4 @@
-"""CLI runner building all 7 AIIM/Elsevier v2 figures into ``paper/figures_v2/out/``.
+"""CLI runner building all 10 AIIM/Elsevier publication figures into ``paper/figures_v2/out/``.
 
 Usage::
 
@@ -22,10 +22,13 @@ if __package__ in (None, ""):
     from paper.figures_v2 import (
         fig1_architecture_protocol,
         fig2_empty_mask_illusion,
-        fig3_mtl_transfer_and_gradopt,
-        fig4_panda_resolution_provider,
-        fig5_ablations_and_macenko,
-        fig6_qualitative_overlays,
+        fig3_mtl_transfer,
+        fig4_gradient_optimization,
+        fig5_panda_resolution_provider,
+        fig6_panda_isup_profile,
+        fig7_ablations_forest,
+        fig8_macenko_spectral_audit,
+        fig9_qualitative_overlays,
         graphical_abstract,
         style_aiim,
     )
@@ -33,10 +36,13 @@ else:
     from . import (
         fig1_architecture_protocol,
         fig2_empty_mask_illusion,
-        fig3_mtl_transfer_and_gradopt,
-        fig4_panda_resolution_provider,
-        fig5_ablations_and_macenko,
-        fig6_qualitative_overlays,
+        fig3_mtl_transfer,
+        fig4_gradient_optimization,
+        fig5_panda_resolution_provider,
+        fig6_panda_isup_profile,
+        fig7_ablations_forest,
+        fig8_macenko_spectral_audit,
+        fig9_qualitative_overlays,
         graphical_abstract,
         style_aiim,
     )
@@ -44,11 +50,14 @@ else:
 _BUILDERS = [
     ("fig1", "Figure 1: Modular Architecture & Audit Protocol", fig1_architecture_protocol),
     ("fig2", "Figure 2: Empty-Mask Illusion & Gradient Restoration", fig2_empty_mask_illusion),
-    ("fig3", "Figure 3: Paired MTL Transfer & Gradient Optimization", fig3_mtl_transfer_and_gradopt),
-    ("fig4", "Figure 4: PANDA Resolution Scaling & Provider Stratification", fig4_panda_resolution_provider),
-    ("fig5", "Figure 5: Block E Ablations & Macenko Spectral Audit", fig5_ablations_and_macenko),
-    ("fig6", "Figure 6: Qualitative Outer-Test Overlays (CPU fold_0)", fig6_qualitative_overlays),
-    ("ga", "Graphical Abstract: AIIM 2.5:1 Banner", graphical_abstract),
+    ("fig3", "Figure 3: Block A Multi-Task Transfer & Fold Distributions", fig3_mtl_transfer),
+    ("fig4", "Figure 4: Block C Gradient Optimization & Weight Dynamics", fig4_gradient_optimization),
+    ("fig5", "Figure 5: PANDA Resolution Scaling & Provider Stratification", fig5_panda_resolution_provider),
+    ("fig6", "Figure 6: PANDA Per-Class ISUP Grading & Center Gains", fig6_panda_isup_profile),
+    ("fig7", "Figure 7: Block E Paired Ablations & Loss-Ratio Sensitivity", fig7_ablations_forest),
+    ("fig8", "Figure 8: Native-Resolution Macenko Spectral & Texture Audit", fig8_macenko_spectral_audit),
+    ("fig9", "Figure 9: Qualitative Outer-Test Overlays (CPU fold_0)", fig9_qualitative_overlays),
+    ("ga", "Graphical Abstract: 2.5:1 Summary Banner", graphical_abstract),
 ]
 
 
@@ -64,7 +73,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--skip-qualitative",
         action="store_true",
-        help="Skip fig6 (qualitative CPU inference over fold_0/best.pt checkpoints).",
+        help="Skip fig9 (qualitative CPU inference over fold_0/best.pt checkpoints).",
     )
     args = parser.parse_args(argv)
 
@@ -73,7 +82,7 @@ def main(argv: list[str] | None = None) -> int:
 
     wanted = set(args.targets) if args.targets else {k for k, _, _ in _BUILDERS}
     if args.skip_qualitative:
-        wanted.discard("fig6")
+        wanted.discard("fig9")
 
     unknown = wanted - {k for k, _, _ in _BUILDERS}
     if unknown:

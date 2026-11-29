@@ -170,7 +170,7 @@ def build(registry_path: Path | None = None) -> list[Path]:
     """Render Figure 1 and save PDF + PNG into ``paper/figures_v2/out/``."""
     st.apply_aiim_style()
 
-    fig, ax = plt.subplots(figsize=(11.4, 5.8))
+    fig, ax = plt.subplots(figsize=(st.FIG_WIDTH, 5.1))
     ax.set_xlim(0.0, 104.0)
     ax.set_ylim(0.0, 58.0)
     ax.axis("off")
@@ -351,14 +351,17 @@ def build(registry_path: Path | None = None) -> list[Path]:
         yb = by_top - idx * 6.9
         _draw_white_node(
             ax, 85.2, yb, 16.4, 5.5,
-            btitle, bsub, title_size=7.1, sub_size=6.1,
+            btitle, bsub, title_size=7.0, sub_size=6.0,
         )
+        if idx < len(blocks) - 1:
+            _arrow(ax, 93.4, yb - 0.1, 93.4, yb - 1.3, lw=0.7)
 
+    _arrow(ax, 93.4, by_top - 4 * 6.9 - 0.1, 93.4, 15.0, lw=0.7)
     _draw_white_node(
         ax, 85.2, 8.0, 16.4, 6.8,
         "Disaggregated Audit",
         r"$\overline{D}_+, \overline{D}_1$, 10k Boot," + "\nMcNemar / Wilcoxon",
-        title_size=7.1, sub_size=6.0,
+        title_size=7.0, sub_size=5.9,
     )
 
     # ------------------------------------------------------------------

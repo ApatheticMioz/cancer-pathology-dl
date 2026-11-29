@@ -167,15 +167,15 @@ def build(
     registry_path: Path | None = None,
     spectral_path: Path | None = None,
 ) -> list[Path]:
-    """Render the 11 x 4.4 in AIIM Graphical Abstract and save PDF + PNG."""
+    """Render the 10.0 x 4.0 in Graphical Abstract and save PDF + PNG."""
     st.apply_aiim_style()
     registry = st.load_final_registry(registry_path)
     spectral = st.load_spectral_audit(spectral_path, registry=registry)
 
-    fig = plt.figure(figsize=(11.0, 4.4))
+    fig = plt.figure(figsize=(st.FIG_WIDTH, 4.0))
     gs = gridspec.GridSpec(
         1, 3, figure=fig,
-        left=0.055, right=0.985, top=0.78, bottom=0.12,
+        left=0.06, right=0.985, top=0.78, bottom=0.14,
         wspace=0.14, width_ratios=[0.95, 1.15, 1.03],
     )
 
@@ -183,7 +183,7 @@ def build(
     fig.text(
         0.5, 0.94,
         "Disaggregated Multi-Task Evaluation & Gradient Audit in Medical Imaging",
-        ha="center", va="center", fontsize=10.5, fontfamily="sans-serif", color=st.SPINE_BLACK,
+        ha="center", va="center", fontsize=11.0, fontfamily="sans-serif", color=st.SPINE_BLACK,
     )
 
     # ------------------------------------------------------------------
@@ -259,7 +259,7 @@ def build(
     ax_c.set_xlim(0.0, 1.0)
     ax_c.set_ylim(0.0, 1.0)
     ax_c.axis("off")
-    ax_c.set_title("(c) AIIM Audit Standard", fontsize=8.6, pad=20)
+    ax_c.set_title("(c) Disaggregated Audit Protocol", fontsize=9.2, pad=20)
 
     outer_c = patches.FancyBboxPatch(
         (0.02, 0.015), 0.96, 0.955,
@@ -270,25 +270,25 @@ def build(
     ax_c.add_patch(outer_c)
 
     pillars = [
-        ("1. Zero-Leakage Splits", "5-fold GroupKFold +\n90/10 inner-val"),
-        ("2. Disaggregated Dice", r"$\overline{D}_1 = \rho q_{\mathrm{empty}} + (1-\rho)\overline{D}_+$"),
-        ("3. Paired Inference", "10k cluster bootstrap +\nMcNemar / Wilcoxon"),
-        ("4. Gradient Probes", r"Shared $\cos(\mathbf{g}_c,\mathbf{g}_s)$ &" + "\nnorm ratio tracking"),
+        ("1", "Zero-Leakage Splits", "5-fold GroupKFold +\n90/10 inner-val"),
+        ("2", "Disaggregated Dice", r"$\overline{D}_1 = \rho q_{\mathrm{empty}} + (1-\rho)\overline{D}_+$"),
+        ("3", "Paired Inference", "10k cluster bootstrap +\nMcNemar / Wilcoxon"),
+        ("4", "Gradient Probes", r"Shared $\cos(\mathbf{g}_c,\mathbf{g}_s)$ &" + "\nnorm ratio tracking"),
     ]
     y_starts = [0.76, 0.54, 0.31, 0.08]
-    for (pt, pb), yp in zip(pillars, y_starts):
-        ck = patches.FancyBboxPatch(
-            (0.065, yp + 0.055), 0.052, 0.072,
+    for (num, pt, pb), yp in zip(pillars, y_starts):
+        badge = patches.FancyBboxPatch(
+            (0.062, yp + 0.055), 0.056, 0.072,
             boxstyle="round,pad=0.004,rounding_size=0.015",
-            facecolor=st.TAB10[2], edgecolor="none", zorder=3,
+            facecolor=st.BG_WHITE, edgecolor=st.STAGE_COLORS["blocks"], linewidth=1.0, zorder=3,
         )
-        ax_c.add_patch(ck)
-        ax_c.plot([0.076, 0.089, 0.108], [yp + 0.088, yp + 0.068, yp + 0.110],
-                  color=st.BG_WHITE, lw=1.35, solid_capstyle="round", zorder=4)
+        ax_c.add_patch(badge)
+        ax_c.text(0.090, yp + 0.091, num, ha="center", va="center",
+                  fontsize=7.6, color=st.STAGE_COLORS["blocks"], zorder=4)
         ax_c.text(0.148, yp + 0.108, pt, ha="left", va="center",
-                  fontsize=7.6, color=st.SPINE_BLACK, zorder=4)
+                  fontsize=7.8, color=st.SPINE_BLACK, zorder=4)
         ax_c.text(0.148, yp + 0.032, pb, ha="left", va="center",
-                  fontsize=6.5, color="#333333", linespacing=1.15, zorder=4)
+                  fontsize=6.8, color="#333333", linespacing=1.15, zorder=4)
 
     return st.save_figure(fig, "graphical_abstract", tight=False)
 
