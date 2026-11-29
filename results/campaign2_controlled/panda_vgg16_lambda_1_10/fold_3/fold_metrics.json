@@ -1,0 +1,104 @@
+{
+  "run_id": "panda_vgg16_lambda_1_10",
+  "dataset": "panda",
+  "encoder": "vgg16",
+  "fold": 3,
+  "k_folds": 5,
+  "status": "completed",
+  "task_mode": "joint",
+  "grad_method": "static",
+  "seg_loss": "default",
+  "lambda_seg": 1.0,
+  "lambda_cls": 10.0,
+  "final_w_seg": 1.0,
+  "final_w_cls": 10.0,
+  "img_size": 128,
+  "batch_size": 32,
+  "grad_accum": 1,
+  "seed": 42,
+  "deterministic": true,
+  "n_inner_train": 7571,
+  "n_inner_val": 842,
+  "n_outer_test": 2103,
+  "best_monitor": 14.21503406100803,
+  "best_epoch": 23,
+  "final_test": {
+    "loss": 14.770727692228375,
+    "acc": 0.4531621493105088,
+    "dice": 0.40372928087890614,
+    "n_test": 2103,
+    "classification": {
+      "accuracy": 0.4531621493105088,
+      "macro_f1": 0.4273173384537477,
+      "weighted_f1": 0.4523809672049286,
+      "per_class_f1": [
+        0.6299212598425197,
+        0.38437821171634123,
+        0.3604135893648449,
+        0.2823529411764706,
+        0.37320574162679426,
+        0.5336322869955157
+      ],
+      "confusion_matrix": [
+        [
+          360,
+          127,
+          29,
+          7,
+          44,
+          7
+        ],
+        [
+          140,
+          187,
+          118,
+          9,
+          63,
+          7
+        ],
+        [
+          32,
+          57,
+          122,
+          9,
+          40,
+          8
+        ],
+        [
+          12,
+          29,
+          61,
+          48,
+          65,
+          30
+        ],
+        [
+          18,
+          38,
+          31,
+          13,
+          117,
+          32
+        ],
+        [
+          7,
+          11,
+          48,
+          9,
+          49,
+          119
+        ]
+      ],
+      "qwk": 0.6187467121711081
+    },
+    "disaggregated": {
+      "n_fg_present": 2103,
+      "empty_fg_gt_frac": 0.0,
+      "q_empty_fg": null,
+      "dice_fg_present": 0.43051893858192813,
+      "dice_all_empty1": 0.6986075722060201,
+      "dice_all_empty0": 0.311224460594721
+    }
+  },
+  "test_npz": "results/campaign2_controlled/panda_vgg16_lambda_1_10/fold_3/test_preds.npz"
+}

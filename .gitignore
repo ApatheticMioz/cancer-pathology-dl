@@ -108,6 +108,8 @@ Desktop.ini
 !paper/fig2_empty_mask_dice.pdf
 !paper/fig3_results_dotplot.pdf
 !paper/graphical_abstract.pdf
+!paper/figures_v2/out/
+!paper/figures_v2/out/*.pdf
 *.aux
 *.out
 *.fls
@@ -235,3 +237,5 @@ results/campaign2_controlled/**/*.npz
 !results/campaign2_controlled/**/run_config.json
 !results/campaign2_controlled/**/epoch_log.jsonl
 !results/campaign2_controlled/**/grad_log.jsonl
+!results/campaign2_controlled/**/main_summary.json
+!results/campaign2_controlled/**/summary.json

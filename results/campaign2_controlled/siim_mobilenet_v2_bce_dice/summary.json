@@ -1,0 +1,65 @@
+{
+  "campaign": "campaign2_controlled",
+  "run_id": "siim_mobilenet_v2_bce_dice",
+  "control_id": "siim_mobilenet_v2_joint",
+  "dataset": "siim",
+  "encoder": "mobilenet_v2",
+  "k_folds": 5,
+  "completed_folds": 1,
+  "partial": false,
+  "task_mode": "joint",
+  "seg_loss": "bce_dice",
+  "grad_method": "static",
+  "lambda_seg": 5.0,
+  "lambda_cls": 1.0,
+  "gradnorm_alpha": 0.0,
+  "img_size": 224,
+  "batch_size": 32,
+  "grad_accum": 1,
+  "seed": 42,
+  "deterministic": true,
+  "save_best_pt": true,
+  "folds": [
+    {
+      "fold": 4,
+      "status": "completed",
+      "final_test": {
+        "loss": 1.9053398779968718,
+        "acc": 0.8201405152224824,
+        "dice": 0.7512054914858803,
+        "n_test": 2135,
+        "classification": {
+          "accuracy": 0.8201405152224824,
+          "macro_f1": 0.7805318376603769,
+          "weighted_f1": 0.8321934314376326,
+          "per_class_f1": [
+            0.873767258382643,
+            0.6872964169381107
+          ],
+          "confusion_matrix": [
+            [
+              1329,
+              330
+            ],
+            [
+              54,
+              422
+            ]
+          ],
+          "qwk": null
+        },
+        "disaggregated": {
+          "n_empty_gt": 1659,
+          "n_pos_gt": 476,
+          "empty_gt_frac": 0.7770491803278688,
+          "empty_pred_frac": 0.7100702576112412,
+          "q_empty": 0.8613622664255576,
+          "dice_all_empty1": 0.7508982916221904,
+          "dice_all_empty0": 0.08157744853085548,
+          "dice_pos_only": 0.3658988500281018,
+          "identity_max_err": 0.0
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,133 @@
+{
+  "timestamp": "2026-11-25T04:46:33",
+  "status": "completed",
+  "ended_early": null,
+  "phase": "v2.1",
+  "device": "cuda",
+  "hardware": {
+    "cpu_logical": 8,
+    "cpu_affinity": 8,
+    "ram_total_gb": 9.71,
+    "ram_available_gb": 7.41,
+    "gpu": {
+      "name": "NVIDIA GeForce RTX 3090",
+      "total_mem_gb": 24.0,
+      "free_mem_gb": 22.75,
+      "capability": "8.6"
+    }
+  },
+  "duration_sec": 748.9072680473328,
+  "duration_hms": "0:12:28",
+  "args": {
+    "datasets": [
+      "tcga"
+    ],
+    "encoders": [
+      "mobilenet_v2"
+    ],
+    "phase": "v2.1",
+    "eval_protocol": "inner_val_outer_test",
+    "task_mode": "joint",
+    "seg_loss": "default",
+    "grad_method": "static",
+    "img_size": null,
+    "grad_accum": 1,
+    "k_folds": 5,
+    "fold": 2,
+    "epochs": 40,
+    "patience": 8,
+    "batch_size": 32,
+    "lr": 0.0001,
+    "lambda_seg": 5.0,
+    "lambda_cls": 1.0,
+    "gradnorm_alpha": 0.0,
+    "use_gradnorm": false,
+    "gradnorm_mode": "parameterized",
+    "grad_clip_max_norm": 1.0,
+    "gradnorm_weight_clamp": 10.0,
+    "num_workers": 2,
+    "cache_size": -1,
+    "compile": false,
+    "no_skip_connections": false,
+    "no_macenko": true,
+    "seed": 42,
+    "deterministic": true,
+    "save_best_pt": true
+  },
+  "runs": {
+    "tcga_mobilenet_v2": {
+      "status": "completed",
+      "protocol": "inner_val_outer_test",
+      "mean_test_acc": 0.9482120838471023,
+      "std_test_acc": 0.0,
+      "mean_test_dice": 0.8738596760309659,
+      "std_test_dice": 0.0,
+      "final_val_acc": 0.9482120838471023,
+      "final_val_dice": 0.8738596760309659,
+      "fold_results": [
+        {
+          "status": "completed",
+          "fold": 2,
+          "final_val_acc": 0.9482120838471023,
+          "final_val_dice": 0.8738596760309659,
+          "best_monitor": 0.2547187735749917,
+          "test": {
+            "loss": 0.4023295988400395,
+            "acc": 0.9482120838471023,
+            "dice": 0.8738596760309659,
+            "n_test": 811,
+            "classification": {
+              "accuracy": 0.9482120838471023,
+              "macro_f1": 0.942725988700565,
+              "weighted_f1": 0.9479935143193519,
+              "per_class_f1": [
+                0.96045197740113,
+                0.925
+              ],
+              "confusion_matrix": [
+                [
+                  510,
+                  16
+                ],
+                [
+                  26,
+                  259
+                ]
+              ],
+              "qwk": null
+            },
+            "disaggregated": {
+              "n_empty_gt": 526,
+              "n_pos_gt": 285,
+              "empty_gt_frac": 0.6485819975339088,
+              "empty_pred_frac": 0.688039457459926,
+              "q_empty": 0.9923954372623575,
+              "dice_all_empty1": 0.87059340202485,
+              "dice_all_empty0": 0.22694358698169342,
+              "dice_pos_only": 0.6457938562882574,
+              "identity_max_err": 0.0
+            }
+          },
+          "fold_dir": "results/campaign2_controlled/tcga_mobilenet_v2_joint/fold_2",
+          "optimizer_steps": 2024,
+          "final_w_seg": 5.0,
+          "final_w_cls": 1.0
+        }
+      ],
+      "paper_acc": 0.89,
+      "paper_dice": 0.98,
+      "acc_delta": 0.0582120838471023,
+      "dice_delta": -0.10614032396903406
+    }
+  },
+  "table": [
+    {
+      "dataset": "tcga",
+      "encoder": "mobilenet_v2",
+      "acc": "94.82",
+      "dice": "87.39",
+      "paper_acc": 89.0,
+      "paper_dice": 98.0
+    }
+  ]
+}

@@ -1,0 +1,104 @@
+{
+  "run_id": "panda_mobilenet_v2_512px",
+  "dataset": "panda",
+  "encoder": "mobilenet_v2",
+  "fold": 3,
+  "k_folds": 5,
+  "status": "completed",
+  "task_mode": "joint",
+  "grad_method": "static",
+  "seg_loss": "default",
+  "lambda_seg": 5.0,
+  "lambda_cls": 1.0,
+  "final_w_seg": 5.0,
+  "final_w_cls": 1.0,
+  "img_size": 512,
+  "batch_size": 16,
+  "grad_accum": 2,
+  "seed": 42,
+  "deterministic": true,
+  "n_inner_train": 7571,
+  "n_inner_val": 842,
+  "n_outer_test": 2103,
+  "best_monitor": 1.6363596488844674,
+  "best_epoch": 16,
+  "final_test": {
+    "loss": 1.685520892793482,
+    "acc": 0.5092724679029957,
+    "dice": 0.5028663250261455,
+    "n_test": 2103,
+    "classification": {
+      "accuracy": 0.5092724679029957,
+      "macro_f1": 0.4872909448556058,
+      "weighted_f1": 0.5119171221887174,
+      "per_class_f1": [
+        0.693069306930693,
+        0.43823845327604727,
+        0.4107744107744108,
+        0.39669421487603307,
+        0.4129692832764505,
+        0.572
+      ],
+      "confusion_matrix": [
+        [
+          385,
+          117,
+          16,
+          8,
+          36,
+          12
+        ],
+        [
+          103,
+          204,
+          116,
+          26,
+          59,
+          16
+        ],
+        [
+          11,
+          37,
+          122,
+          42,
+          42,
+          14
+        ],
+        [
+          9,
+          21,
+          40,
+          96,
+          46,
+          33
+        ],
+        [
+          17,
+          24,
+          15,
+          33,
+          121,
+          39
+        ],
+        [
+          12,
+          4,
+          17,
+          34,
+          33,
+          143
+        ]
+      ],
+      "qwk": 0.6589913295122347
+    },
+    "disaggregated": {
+      "n_fg_present": 2103,
+      "empty_fg_gt_frac": 0.0,
+      "q_empty_fg": null,
+      "dice_fg_present": 0.5354399517851842,
+      "dice_all_empty1": 0.7189553755836378,
+      "dice_all_empty0": 0.3559818377154133
+    }
+  },
+  "test_npz": "results/campaign2_controlled/panda_mobilenet_v2_512px/fold_3/test_preds.npz"
+}

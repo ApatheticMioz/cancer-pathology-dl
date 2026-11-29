@@ -1,0 +1,174 @@
+{
+  "timestamp": "2026-11-25T14:20:38",
+  "status": "completed",
+  "ended_early": null,
+  "phase": "v2.1",
+  "device": "cuda",
+  "hardware": {
+    "cpu_logical": 8,
+    "cpu_affinity": 8,
+    "ram_total_gb": 9.71,
+    "ram_available_gb": 4.96,
+    "gpu": {
+      "name": "NVIDIA GeForce RTX 3090",
+      "total_mem_gb": 24.0,
+      "free_mem_gb": 22.75,
+      "capability": "8.6"
+    }
+  },
+  "duration_sec": 2069.2133309841156,
+  "duration_hms": "0:34:29",
+  "args": {
+    "datasets": [
+      "panda"
+    ],
+    "encoders": [
+      "mobilenet_v2"
+    ],
+    "phase": "v2.1",
+    "eval_protocol": "inner_val_outer_test",
+    "task_mode": "seg_only",
+    "seg_loss": "default",
+    "grad_method": "static",
+    "img_size": null,
+    "grad_accum": 1,
+    "k_folds": 5,
+    "fold": 4,
+    "epochs": 40,
+    "patience": 8,
+    "batch_size": 32,
+    "lr": 0.0001,
+    "lambda_seg": 5.0,
+    "lambda_cls": 1.0,
+    "gradnorm_alpha": 0.0,
+    "use_gradnorm": false,
+    "gradnorm_mode": "parameterized",
+    "grad_clip_max_norm": 1.0,
+    "gradnorm_weight_clamp": 10.0,
+    "num_workers": 2,
+    "cache_size": -1,
+    "compile": false,
+    "no_skip_connections": false,
+    "no_macenko": true,
+    "seed": 42,
+    "deterministic": true,
+    "save_best_pt": false
+  },
+  "runs": {
+    "panda_mobilenet_v2": {
+      "status": "completed",
+      "protocol": "inner_val_outer_test",
+      "mean_test_acc": 0.2239657631954351,
+      "std_test_acc": 0.0,
+      "mean_test_dice": 0.4170127221204709,
+      "std_test_dice": 0.0,
+      "final_val_acc": 0.2239657631954351,
+      "final_val_dice": 0.4170127221204709,
+      "fold_results": [
+        {
+          "status": "completed",
+          "fold": 4,
+          "final_val_acc": 0.2239657631954351,
+          "final_val_dice": 0.4170127221204709,
+          "best_monitor": 0.10118085339113518,
+          "test": {
+            "loss": 0.10447165742516518,
+            "acc": 0.2239657631954351,
+            "dice": 0.4170127221204709,
+            "n_test": 2103,
+            "classification": {
+              "accuracy": 0.2239657631954351,
+              "macro_f1": 0.09195386110971286,
+              "weighted_f1": 0.1229846512246671,
+              "per_class_f1": [
+                0.3739551253849538,
+                0.0,
+                0.007272727272727273,
+                0.1386481802426343,
+                0.03184713375796178,
+                0.0
+              ],
+              "confusion_matrix": [
+                [
+                  425,
+                  0,
+                  3,
+                  112,
+                  34,
+                  0
+                ],
+                [
+                  453,
+                  0,
+                  2,
+                  60,
+                  8,
+                  0
+                ],
+                [
+                  212,
+                  0,
+                  1,
+                  47,
+                  8,
+                  0
+                ],
+                [
+                  200,
+                  0,
+                  0,
+                  40,
+                  6,
+                  0
+                ],
+                [
+                  208,
+                  0,
+                  0,
+                  35,
+                  5,
+                  1
+                ],
+                [
+                  201,
+                  0,
+                  1,
+                  37,
+                  4,
+                  0
+                ]
+              ],
+              "qwk": -0.039909749817917506
+            },
+            "disaggregated": {
+              "n_fg_present": 2102,
+              "empty_fg_gt_frac": 0.00047551117451260106,
+              "q_empty_fg": 0.0,
+              "dice_fg_present": 0.43385098077643847,
+              "dice_all_empty1": 0.706659798275217,
+              "dice_all_empty0": 0.31364980453374663
+            }
+          },
+          "fold_dir": "results/campaign2_controlled/panda_mobilenet_v2_seg_only/fold_4",
+          "optimizer_steps": 9243,
+          "final_w_seg": 5.0,
+          "final_w_cls": 1.0
+        }
+      ],
+      "paper_acc": 0.88,
+      "paper_dice": 0.99,
+      "acc_delta": -0.6560342368045649,
+      "dice_delta": -0.5729872778795291
+    }
+  },
+  "table": [
+    {
+      "dataset": "panda",
+      "encoder": "mobilenet_v2",
+      "acc": "22.40",
+      "dice": "41.70",
+      "paper_acc": 88.0,
+      "paper_dice": 99.0
+    }
+  ]
+}

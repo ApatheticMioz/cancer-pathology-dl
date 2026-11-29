@@ -1,0 +1,63 @@
+{
+  "run_id": "siim_mobilenet_v2_seg_only",
+  "dataset": "siim",
+  "encoder": "mobilenet_v2",
+  "fold": 1,
+  "k_folds": 5,
+  "status": "completed",
+  "task_mode": "seg_only",
+  "grad_method": "static",
+  "seg_loss": "default",
+  "lambda_seg": 5.0,
+  "lambda_cls": 1.0,
+  "final_w_seg": 5.0,
+  "final_w_cls": 1.0,
+  "img_size": 224,
+  "batch_size": 32,
+  "grad_accum": 1,
+  "seed": 42,
+  "deterministic": true,
+  "n_inner_train": 7686,
+  "n_inner_val": 854,
+  "n_outer_test": 2135,
+  "best_monitor": 0.007785203383752593,
+  "best_epoch": 28,
+  "final_test": {
+    "loss": 0.009019387145735212,
+    "acc": 0.31943793911007023,
+    "dice": 0.7950633132635657,
+    "n_test": 2135,
+    "classification": {
+      "accuracy": 0.31943793911007023,
+      "macro_f1": 0.31087433503917844,
+      "weighted_f1": 0.26830818539268686,
+      "per_class_f1": [
+        0.23405376910911965,
+        0.38769490096923725
+      ],
+      "confusion_matrix": [
+        [
+          222,
+          1437
+        ],
+        [
+          16,
+          460
+        ]
+      ],
+      "qwk": null
+    },
+    "disaggregated": {
+      "n_empty_gt": 1659,
+      "n_pos_gt": 476,
+      "empty_gt_frac": 0.7770491803278688,
+      "empty_pred_frac": 0.8543325526932084,
+      "q_empty": 0.9614225437010248,
+      "dice_all_empty1": 0.795065265410499,
+      "dice_all_empty0": 0.047992665878883116,
+      "dice_pos_only": 0.21526122195675515,
+      "identity_max_err": 0.0
+    }
+  },
+  "test_npz": "results/campaign2_controlled/siim_mobilenet_v2_seg_only/fold_1/test_preds.npz"
+}

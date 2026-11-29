@@ -1,0 +1,104 @@
+{
+  "run_id": "panda_vgg16_seg_only",
+  "dataset": "panda",
+  "encoder": "vgg16",
+  "fold": 3,
+  "k_folds": 5,
+  "status": "completed",
+  "task_mode": "seg_only",
+  "grad_method": "static",
+  "seg_loss": "default",
+  "lambda_seg": 5.0,
+  "lambda_cls": 1.0,
+  "final_w_seg": 5.0,
+  "final_w_cls": 1.0,
+  "img_size": 128,
+  "batch_size": 32,
+  "grad_accum": 1,
+  "seed": 42,
+  "deterministic": true,
+  "n_inner_train": 7571,
+  "n_inner_val": 842,
+  "n_outer_test": 2103,
+  "best_monitor": 0.09870130941271782,
+  "best_epoch": 39,
+  "final_test": {
+    "loss": 0.09987459873611276,
+    "acc": 0.17165953399904899,
+    "dice": 0.41920199304936107,
+    "n_test": 2103,
+    "classification": {
+      "accuracy": 0.17165953399904899,
+      "macro_f1": 0.1333060733093823,
+      "weighted_f1": 0.1378332074430878,
+      "per_class_f1": [
+        0.0,
+        0.3235867446393762,
+        0.17188638018936636,
+        0.13897280966767372,
+        0.0,
+        0.16539050535987748
+      ],
+      "confusion_matrix": [
+        [
+          0,
+          161,
+          329,
+          3,
+          0,
+          81
+        ],
+        [
+          0,
+          166,
+          255,
+          2,
+          0,
+          101
+        ],
+        [
+          0,
+          74,
+          118,
+          10,
+          0,
+          66
+        ],
+        [
+          0,
+          37,
+          143,
+          23,
+          0,
+          42
+        ],
+        [
+          0,
+          39,
+          130,
+          14,
+          0,
+          66
+        ],
+        [
+          0,
+          25,
+          130,
+          34,
+          0,
+          54
+        ]
+      ],
+      "qwk": 0.13845618098442614
+    },
+    "disaggregated": {
+      "n_fg_present": 2103,
+      "empty_fg_gt_frac": 0.0,
+      "q_empty_fg": null,
+      "dice_fg_present": 0.44550102602334224,
+      "dice_all_empty1": 0.706110636676656,
+      "dice_all_empty0": 0.3173802439734531
+    }
+  },
+  "test_npz": "results/campaign2_controlled/panda_vgg16_seg_only/fold_3/test_preds.npz"
+}

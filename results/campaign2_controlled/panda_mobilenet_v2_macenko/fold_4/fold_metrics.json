@@ -1,0 +1,104 @@
+{
+  "run_id": "panda_mobilenet_v2_macenko",
+  "dataset": "panda",
+  "encoder": "mobilenet_v2",
+  "fold": 4,
+  "k_folds": 5,
+  "status": "completed",
+  "task_mode": "joint",
+  "grad_method": "static",
+  "seg_loss": "default",
+  "lambda_seg": 5.0,
+  "lambda_cls": 1.0,
+  "final_w_seg": 5.0,
+  "final_w_cls": 1.0,
+  "img_size": 128,
+  "batch_size": 32,
+  "grad_accum": 1,
+  "seed": 42,
+  "deterministic": true,
+  "n_inner_train": 7571,
+  "n_inner_val": 842,
+  "n_outer_test": 2103,
+  "best_monitor": 2.116038512300562,
+  "best_epoch": 9,
+  "final_test": {
+    "loss": 2.115137831731276,
+    "acc": 0.4194008559201141,
+    "dice": 0.35855097423373444,
+    "n_test": 2103,
+    "classification": {
+      "accuracy": 0.4194008559201141,
+      "macro_f1": 0.37815662819592727,
+      "weighted_f1": 0.4095797804310203,
+      "per_class_f1": [
+        0.5995241871530531,
+        0.3655913978494624,
+        0.26552462526766596,
+        0.289532293986637,
+        0.2798507462686567,
+        0.4689165186500888
+      ],
+      "confusion_matrix": [
+        [
+          378,
+          93,
+          12,
+          10,
+          64,
+          17
+        ],
+        [
+          185,
+          170,
+          56,
+          35,
+          44,
+          33
+        ],
+        [
+          51,
+          64,
+          62,
+          35,
+          26,
+          30
+        ],
+        [
+          17,
+          31,
+          31,
+          65,
+          47,
+          55
+        ],
+        [
+          32,
+          38,
+          26,
+          25,
+          75,
+          53
+        ],
+        [
+          24,
+          11,
+          12,
+          33,
+          31,
+          132
+        ]
+      ],
+      "qwk": 0.536171118927814
+    },
+    "disaggregated": {
+      "n_fg_present": 2102,
+      "empty_fg_gt_frac": 0.00047551117451260106,
+      "q_empty_fg": 0.0,
+      "dice_fg_present": 0.39809899912647567,
+      "dice_all_empty1": 0.6937007930623992,
+      "dice_all_empty0": 0.2963319478350144
+    }
+  },
+  "test_npz": "results/campaign2_controlled/panda_mobilenet_v2_macenko/fold_4/test_preds.npz"
+}

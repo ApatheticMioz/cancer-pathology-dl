@@ -1,0 +1,104 @@
+{
+  "run_id": "panda_vgg16_gradnorm_param",
+  "dataset": "panda",
+  "encoder": "vgg16",
+  "fold": 0,
+  "k_folds": 5,
+  "status": "completed",
+  "task_mode": "joint",
+  "grad_method": "gradnorm_param",
+  "seg_loss": "default",
+  "lambda_seg": 5.0,
+  "lambda_cls": 1.0,
+  "final_w_seg": 1.414915680885315,
+  "final_w_cls": 0.5850842595100403,
+  "img_size": 128,
+  "batch_size": 32,
+  "grad_accum": 1,
+  "seed": 42,
+  "deterministic": true,
+  "n_inner_train": 7570,
+  "n_inner_val": 842,
+  "n_outer_test": 2104,
+  "best_monitor": 1.9624965014281097,
+  "best_epoch": 17,
+  "final_test": {
+    "loss": 2.004772870829611,
+    "acc": 0.43250950570342206,
+    "dice": 0.39013254172209827,
+    "n_test": 2104,
+    "classification": {
+      "accuracy": 0.43250950570342206,
+      "macro_f1": 0.3699362935041531,
+      "weighted_f1": 0.4093002837558619,
+      "per_class_f1": [
+        0.6592756836659276,
+        0.336969696969697,
+        0.24355971896955503,
+        0.21962616822429906,
+        0.2996389891696751,
+        0.4605475040257649
+      ],
+      "confusion_matrix": [
+        [
+          446,
+          55,
+          6,
+          14,
+          39,
+          15
+        ],
+        [
+          206,
+          139,
+          44,
+          41,
+          60,
+          33
+        ],
+        [
+          57,
+          55,
+          52,
+          29,
+          39,
+          37
+        ],
+        [
+          26,
+          26,
+          23,
+          47,
+          47,
+          76
+        ],
+        [
+          29,
+          19,
+          19,
+          25,
+          83,
+          74
+        ],
+        [
+          14,
+          8,
+          14,
+          27,
+          37,
+          143
+        ]
+      ],
+      "qwk": 0.602435471740564
+    },
+    "disaggregated": {
+      "n_fg_present": 2104,
+      "empty_fg_gt_frac": 0.0,
+      "q_empty_fg": null,
+      "dice_fg_present": 0.42548747830962075,
+      "dice_all_empty1": 0.7065155929089045,
+      "dice_all_empty0": 0.3068007574037794
+    }
+  },
+  "test_npz": "results/campaign2_controlled/panda_vgg16_gradnorm_param/fold_0/test_preds.npz"
+}

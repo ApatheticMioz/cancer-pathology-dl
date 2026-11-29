@@ -1,0 +1,63 @@
+{
+  "run_id": "siim_vgg16_cls_only",
+  "dataset": "siim",
+  "encoder": "vgg16",
+  "fold": 2,
+  "k_folds": 5,
+  "status": "completed",
+  "task_mode": "cls_only",
+  "grad_method": "static",
+  "seg_loss": "default",
+  "lambda_seg": 5.0,
+  "lambda_cls": 1.0,
+  "final_w_seg": 5.0,
+  "final_w_cls": 1.0,
+  "img_size": 224,
+  "batch_size": 32,
+  "grad_accum": 1,
+  "seed": 42,
+  "deterministic": true,
+  "n_inner_train": 7686,
+  "n_inner_val": 854,
+  "n_outer_test": 2135,
+  "best_monitor": 0.42736529531302275,
+  "best_epoch": 12,
+  "final_test": {
+    "loss": 0.5020976144431243,
+    "acc": 0.8449648711943794,
+    "dice": 0.006296633146772745,
+    "n_test": 2135,
+    "classification": {
+      "accuracy": 0.8449648711943794,
+      "macro_f1": 0.7875350445338043,
+      "weighted_f1": 0.8487417877225072,
+      "per_class_f1": [
+        0.8979969183359013,
+        0.6770731707317074
+      ],
+      "confusion_matrix": [
+        [
+          1457,
+          202
+        ],
+        [
+          129,
+          347
+        ]
+      ],
+      "qwk": null
+    },
+    "disaggregated": {
+      "n_empty_gt": 1659,
+      "n_pos_gt": 476,
+      "empty_gt_frac": 0.7770491803278688,
+      "empty_pred_frac": 0.0,
+      "q_empty": 0.0,
+      "dice_all_empty1": 0.006268856199992607,
+      "dice_all_empty0": 0.006268856199992607,
+      "dice_pos_only": 0.028117663838202134,
+      "identity_max_err": 0.0
+    }
+  },
+  "test_npz": "results/campaign2_controlled/siim_vgg16_cls_only/fold_2/test_preds.npz"
+}

@@ -1,0 +1,174 @@
+{
+  "timestamp": "2026-11-26T00:56:49",
+  "status": "completed",
+  "ended_early": null,
+  "phase": "v2.1",
+  "device": "cuda",
+  "hardware": {
+    "cpu_logical": 8,
+    "cpu_affinity": 8,
+    "ram_total_gb": 9.71,
+    "ram_available_gb": 7.45,
+    "gpu": {
+      "name": "NVIDIA GeForce RTX 3090",
+      "total_mem_gb": 24.0,
+      "free_mem_gb": 22.75,
+      "capability": "8.6"
+    }
+  },
+  "duration_sec": 1648.8699252605438,
+  "duration_hms": "0:27:28",
+  "args": {
+    "datasets": [
+      "panda"
+    ],
+    "encoders": [
+      "vgg16"
+    ],
+    "phase": "v2.1",
+    "eval_protocol": "inner_val_outer_test",
+    "task_mode": "joint",
+    "seg_loss": "default",
+    "grad_method": "gradnorm_canon",
+    "img_size": null,
+    "grad_accum": 1,
+    "k_folds": 5,
+    "fold": 0,
+    "epochs": 40,
+    "patience": 8,
+    "batch_size": 32,
+    "lr": 0.0001,
+    "lambda_seg": 5.0,
+    "lambda_cls": 1.0,
+    "gradnorm_alpha": 1.5,
+    "use_gradnorm": true,
+    "gradnorm_mode": "canonical",
+    "grad_clip_max_norm": 1.0,
+    "gradnorm_weight_clamp": 10.0,
+    "num_workers": 2,
+    "cache_size": -1,
+    "compile": false,
+    "no_skip_connections": false,
+    "no_macenko": true,
+    "seed": 42,
+    "deterministic": true,
+    "save_best_pt": false
+  },
+  "runs": {
+    "panda_vgg16": {
+      "status": "completed",
+      "protocol": "inner_val_outer_test",
+      "mean_test_acc": 0.4377376425855513,
+      "std_test_acc": 0.0,
+      "mean_test_dice": 0.4049347009326948,
+      "std_test_dice": 0.0,
+      "final_val_acc": 0.4377376425855513,
+      "final_val_dice": 0.4049347009326948,
+      "fold_results": [
+        {
+          "status": "completed",
+          "fold": 0,
+          "final_val_acc": 0.4377376425855513,
+          "final_val_dice": 0.4049347009326948,
+          "best_monitor": 1.971299895533809,
+          "test": {
+            "loss": 2.0356572035587197,
+            "acc": 0.4377376425855513,
+            "dice": 0.4049347009326948,
+            "n_test": 2104,
+            "classification": {
+              "accuracy": 0.4377376425855513,
+              "macro_f1": 0.39802108001391173,
+              "weighted_f1": 0.4345814246683913,
+              "per_class_f1": [
+                0.6644182124789207,
+                0.3706214689265537,
+                0.27310924369747897,
+                0.30514096185737977,
+                0.3287671232876712,
+                0.4460694698354662
+              ],
+              "confusion_matrix": [
+                [
+                  394,
+                  96,
+                  15,
+                  19,
+                  37,
+                  14
+                ],
+                [
+                  139,
+                  164,
+                  74,
+                  76,
+                  48,
+                  22
+                ],
+                [
+                  33,
+                  56,
+                  65,
+                  63,
+                  31,
+                  21
+                ],
+                [
+                  17,
+                  19,
+                  26,
+                  92,
+                  34,
+                  57
+                ],
+                [
+                  17,
+                  21,
+                  14,
+                  45,
+                  84,
+                  68
+                ],
+                [
+                  11,
+                  6,
+                  13,
+                  63,
+                  28,
+                  122
+                ]
+              ],
+              "qwk": 0.6186303442426878
+            },
+            "disaggregated": {
+              "n_fg_present": 2104,
+              "empty_fg_gt_frac": 0.0,
+              "q_empty_fg": null,
+              "dice_fg_present": 0.4310068964511766,
+              "dice_all_empty1": 0.6992080514336947,
+              "dice_all_empty0": 0.31105848763690475
+            }
+          },
+          "fold_dir": "results/campaign2_controlled/panda_vgg16_gradnorm_canon/fold_0",
+          "optimizer_steps": 6162,
+          "final_w_seg": 0.8738323450088501,
+          "final_w_cls": 1.12616765499115
+        }
+      ],
+      "paper_acc": 0.87,
+      "paper_dice": 0.98,
+      "acc_delta": -0.4322623574144487,
+      "dice_delta": -0.5750652990673052
+    }
+  },
+  "table": [
+    {
+      "dataset": "panda",
+      "encoder": "vgg16",
+      "acc": "43.77",
+      "dice": "40.49",
+      "paper_acc": 87.0,
+      "paper_dice": 98.0
+    }
+  ]
+}

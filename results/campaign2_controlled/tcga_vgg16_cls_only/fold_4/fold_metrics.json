@@ -1,0 +1,63 @@
+{
+  "run_id": "tcga_vgg16_cls_only",
+  "dataset": "tcga",
+  "encoder": "vgg16",
+  "fold": 4,
+  "k_folds": 5,
+  "status": "completed",
+  "task_mode": "cls_only",
+  "grad_method": "static",
+  "seg_loss": "default",
+  "lambda_seg": 5.0,
+  "lambda_cls": 1.0,
+  "final_w_seg": 5.0,
+  "final_w_cls": 1.0,
+  "img_size": 256,
+  "batch_size": 32,
+  "grad_accum": 1,
+  "seed": 42,
+  "deterministic": true,
+  "n_inner_train": 2890,
+  "n_inner_val": 267,
+  "n_outer_test": 772,
+  "best_monitor": 0.07392661009604733,
+  "best_epoch": 10,
+  "final_test": {
+    "loss": 0.20087126918137074,
+    "acc": 0.9585492227979274,
+    "dice": 0.016872296323999763,
+    "n_test": 772,
+    "classification": {
+      "accuracy": 0.9585492227979274,
+      "macro_f1": 0.9548854604955587,
+      "weighted_f1": 0.9587157574480352,
+      "per_class_f1": [
+        0.967741935483871,
+        0.9420289855072463
+      ],
+      "confusion_matrix": [
+        [
+          480,
+          21
+        ],
+        [
+          11,
+          260
+        ]
+      ],
+      "qwk": null
+    },
+    "disaggregated": {
+      "n_empty_gt": 501,
+      "n_pos_gt": 271,
+      "empty_gt_frac": 0.6489637305699482,
+      "empty_pred_frac": 0.0,
+      "q_empty": 0.0,
+      "dice_all_empty1": 0.01748424491697592,
+      "dice_all_empty0": 0.01748424491697592,
+      "dice_pos_only": 0.04980751688525981,
+      "identity_max_err": 3.469446951953614e-18
+    }
+  },
+  "test_npz": "results/campaign2_controlled/tcga_vgg16_cls_only/fold_4/test_preds.npz"
+}

@@ -1,0 +1,174 @@
+{
+  "timestamp": "2026-11-25T15:10:09",
+  "status": "completed",
+  "ended_early": null,
+  "phase": "v2.1",
+  "device": "cuda",
+  "hardware": {
+    "cpu_logical": 8,
+    "cpu_affinity": 8,
+    "ram_total_gb": 9.71,
+    "ram_available_gb": 4.94,
+    "gpu": {
+      "name": "NVIDIA GeForce RTX 3090",
+      "total_mem_gb": 24.0,
+      "free_mem_gb": 22.75,
+      "capability": "8.6"
+    }
+  },
+  "duration_sec": 785.9356677532196,
+  "duration_hms": "0:13:05",
+  "args": {
+    "datasets": [
+      "panda"
+    ],
+    "encoders": [
+      "vgg16"
+    ],
+    "phase": "v2.1",
+    "eval_protocol": "inner_val_outer_test",
+    "task_mode": "cls_only",
+    "seg_loss": "default",
+    "grad_method": "static",
+    "img_size": null,
+    "grad_accum": 1,
+    "k_folds": 5,
+    "fold": 3,
+    "epochs": 40,
+    "patience": 8,
+    "batch_size": 32,
+    "lr": 0.0001,
+    "lambda_seg": 5.0,
+    "lambda_cls": 1.0,
+    "gradnorm_alpha": 0.0,
+    "use_gradnorm": false,
+    "gradnorm_mode": "parameterized",
+    "grad_clip_max_norm": 1.0,
+    "gradnorm_weight_clamp": 10.0,
+    "num_workers": 2,
+    "cache_size": -1,
+    "compile": false,
+    "no_skip_connections": false,
+    "no_macenko": true,
+    "seed": 42,
+    "deterministic": true,
+    "save_best_pt": false
+  },
+  "runs": {
+    "panda_vgg16": {
+      "status": "completed",
+      "protocol": "inner_val_outer_test",
+      "mean_test_acc": 0.43081312410841655,
+      "std_test_acc": 0.0,
+      "mean_test_dice": 0.03975255198797227,
+      "std_test_dice": 0.0,
+      "final_val_acc": 0.43081312410841655,
+      "final_val_dice": 0.03975255198797227,
+      "fold_results": [
+        {
+          "status": "completed",
+          "fold": 3,
+          "final_val_acc": 0.43081312410841655,
+          "final_val_dice": 0.03975255198797227,
+          "best_monitor": 1.412392987145318,
+          "test": {
+            "loss": 1.443370141766288,
+            "acc": 0.43081312410841655,
+            "dice": 0.03975255198797227,
+            "n_test": 2103,
+            "classification": {
+              "accuracy": 0.43081312410841655,
+              "macro_f1": 0.38960760473173295,
+              "weighted_f1": 0.4179876237625071,
+              "per_class_f1": [
+                0.648814078041316,
+                0.3068920676202861,
+                0.30409356725146197,
+                0.2832618025751073,
+                0.3028485757121439,
+                0.49173553719008267
+              ],
+              "confusion_matrix": [
+                [
+                  424,
+                  65,
+                  16,
+                  10,
+                  45,
+                  14
+                ],
+                [
+                  197,
+                  118,
+                  76,
+                  31,
+                  87,
+                  15
+                ],
+                [
+                  46,
+                  35,
+                  78,
+                  51,
+                  42,
+                  16
+                ],
+                [
+                  18,
+                  12,
+                  37,
+                  66,
+                  83,
+                  29
+                ],
+                [
+                  35,
+                  12,
+                  19,
+                  34,
+                  101,
+                  48
+                ],
+                [
+                  13,
+                  3,
+                  19,
+                  29,
+                  60,
+                  119
+                ]
+              ],
+              "qwk": 0.6086702642454707
+            },
+            "disaggregated": {
+              "n_fg_present": 2103,
+              "empty_fg_gt_frac": 0.0,
+              "q_empty_fg": null,
+              "dice_fg_present": 0.027440126403227634,
+              "dice_all_empty1": 0.040242219991234444,
+              "dice_all_empty0": 0.040004464396892474
+            }
+          },
+          "fold_dir": "results/campaign2_controlled/panda_vgg16_cls_only/fold_3",
+          "optimizer_steps": 5451,
+          "final_w_seg": 5.0,
+          "final_w_cls": 1.0
+        }
+      ],
+      "paper_acc": 0.87,
+      "paper_dice": 0.98,
+      "acc_delta": -0.43918687589158345,
+      "dice_delta": -0.9402474480120278
+    }
+  },
+  "table": [
+    {
+      "dataset": "panda",
+      "encoder": "vgg16",
+      "acc": "43.08",
+      "dice": "3.98",
+      "paper_acc": 87.0,
+      "paper_dice": 98.0
+    }
+  ]
+}

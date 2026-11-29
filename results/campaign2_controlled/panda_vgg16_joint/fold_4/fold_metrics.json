@@ -1,0 +1,104 @@
+{
+  "run_id": "panda_vgg16_joint",
+  "dataset": "panda",
+  "encoder": "vgg16",
+  "fold": 4,
+  "k_folds": 5,
+  "status": "completed",
+  "task_mode": "joint",
+  "grad_method": "static",
+  "seg_loss": "default",
+  "lambda_seg": 5.0,
+  "lambda_cls": 1.0,
+  "final_w_seg": 5.0,
+  "final_w_cls": 1.0,
+  "img_size": 128,
+  "batch_size": 32,
+  "grad_accum": 1,
+  "seed": 42,
+  "deterministic": true,
+  "n_inner_train": 7571,
+  "n_inner_val": 842,
+  "n_outer_test": 2103,
+  "best_monitor": 1.967682988555343,
+  "best_epoch": 15,
+  "final_test": {
+    "loss": 1.9493011958671338,
+    "acc": 0.45173561578697097,
+    "dice": 0.4061285012927567,
+    "n_test": 2103,
+    "classification": {
+      "accuracy": 0.45173561578697097,
+      "macro_f1": 0.40537365157115673,
+      "weighted_f1": 0.44689241025303295,
+      "per_class_f1": [
+        0.6627017841971113,
+        0.4246445497630332,
+        0.3246753246753247,
+        0.22748815165876776,
+        0.2876404494382023,
+        0.505091649694501
+      ],
+      "confusion_matrix": [
+        [
+          390,
+          133,
+          10,
+          17,
+          21,
+          3
+        ],
+        [
+          133,
+          224,
+          95,
+          25,
+          38,
+          8
+        ],
+        [
+          32,
+          79,
+          100,
+          23,
+          19,
+          15
+        ],
+        [
+          17,
+          36,
+          72,
+          48,
+          26,
+          47
+        ],
+        [
+          14,
+          43,
+          41,
+          36,
+          64,
+          51
+        ],
+        [
+          17,
+          17,
+          30,
+          27,
+          28,
+          124
+        ]
+      ],
+      "qwk": 0.6323082145848463
+    },
+    "disaggregated": {
+      "n_fg_present": 2102,
+      "empty_fg_gt_frac": 0.00047551117451260106,
+      "q_empty_fg": 0.0,
+      "dice_fg_present": 0.4306493598270009,
+      "dice_all_empty1": 0.7052867031499878,
+      "dice_all_empty0": 0.31069167287107086
+    }
+  },
+  "test_npz": "results/campaign2_controlled/panda_vgg16_joint/fold_4/test_preds.npz"
+}

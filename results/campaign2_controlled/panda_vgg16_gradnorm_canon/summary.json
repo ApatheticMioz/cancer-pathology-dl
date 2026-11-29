@@ -1,0 +1,106 @@
+{
+  "campaign": "campaign2_controlled",
+  "run_id": "panda_vgg16_gradnorm_canon",
+  "control_id": "panda_vgg16_joint",
+  "dataset": "panda",
+  "encoder": "vgg16",
+  "k_folds": 5,
+  "completed_folds": 1,
+  "partial": false,
+  "task_mode": "joint",
+  "seg_loss": "default",
+  "grad_method": "gradnorm_canon",
+  "lambda_seg": 5.0,
+  "lambda_cls": 1.0,
+  "gradnorm_alpha": 1.5,
+  "img_size": 128,
+  "batch_size": 32,
+  "grad_accum": 1,
+  "seed": 42,
+  "deterministic": true,
+  "save_best_pt": false,
+  "folds": [
+    {
+      "fold": 3,
+      "status": "completed",
+      "final_test": {
+        "loss": 2.0039872527122498,
+        "acc": 0.42891107941036616,
+        "dice": 0.41329173427676336,
+        "n_test": 2103,
+        "classification": {
+          "accuracy": 0.42891107941036616,
+          "macro_f1": 0.4085879982569556,
+          "weighted_f1": 0.4329969222817686,
+          "per_class_f1": [
+            0.6032045240339302,
+            0.37333333333333335,
+            0.3096774193548387,
+            0.35073068893528186,
+            0.31007751937984496,
+            0.5045045045045045
+          ],
+          "confusion_matrix": [
+            [
+              320,
+              148,
+              34,
+              18,
+              43,
+              11
+            ],
+            [
+              107,
+              182,
+              112,
+              42,
+              57,
+              24
+            ],
+            [
+              25,
+              60,
+              96,
+              25,
+              31,
+              31
+            ],
+            [
+              14,
+              19,
+              56,
+              84,
+              33,
+              39
+            ],
+            [
+              12,
+              31,
+              31,
+              28,
+              80,
+              67
+            ],
+            [
+              9,
+              11,
+              23,
+              37,
+              23,
+              140
+            ]
+          ],
+          "qwk": 0.594303450489245
+        },
+        "disaggregated": {
+          "n_fg_present": 2103,
+          "empty_fg_gt_frac": 0.0,
+          "q_empty_fg": null,
+          "dice_fg_present": 0.43715652463378674,
+          "dice_all_empty1": 0.6978693998007337,
+          "dice_all_empty0": 0.31436963088162106
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,133 @@
+{
+  "timestamp": "2026-11-25T12:04:59",
+  "status": "completed",
+  "ended_early": null,
+  "phase": "v2.1",
+  "device": "cuda",
+  "hardware": {
+    "cpu_logical": 8,
+    "cpu_affinity": 8,
+    "ram_total_gb": 9.71,
+    "ram_available_gb": 4.52,
+    "gpu": {
+      "name": "NVIDIA GeForce RTX 3090",
+      "total_mem_gb": 24.0,
+      "free_mem_gb": 22.75,
+      "capability": "8.6"
+    }
+  },
+  "duration_sec": 4741.939986944199,
+  "duration_hms": "1:19:01",
+  "args": {
+    "datasets": [
+      "siim"
+    ],
+    "encoders": [
+      "vgg16"
+    ],
+    "phase": "v2.1",
+    "eval_protocol": "inner_val_outer_test",
+    "task_mode": "seg_only",
+    "seg_loss": "default",
+    "grad_method": "static",
+    "img_size": null,
+    "grad_accum": 1,
+    "k_folds": 5,
+    "fold": 1,
+    "epochs": 40,
+    "patience": 8,
+    "batch_size": 32,
+    "lr": 0.0001,
+    "lambda_seg": 5.0,
+    "lambda_cls": 1.0,
+    "gradnorm_alpha": 0.0,
+    "use_gradnorm": false,
+    "gradnorm_mode": "parameterized",
+    "grad_clip_max_norm": 1.0,
+    "gradnorm_weight_clamp": 10.0,
+    "num_workers": 2,
+    "cache_size": -1,
+    "compile": false,
+    "no_skip_connections": false,
+    "no_macenko": false,
+    "seed": 42,
+    "deterministic": true,
+    "save_best_pt": false
+  },
+  "runs": {
+    "siim_vgg16": {
+      "status": "completed",
+      "protocol": "inner_val_outer_test",
+      "mean_test_acc": 0.2224824355971897,
+      "std_test_acc": 0.0,
+      "mean_test_dice": 0.7950672284880681,
+      "std_test_dice": 0.0,
+      "final_val_acc": 0.2224824355971897,
+      "final_val_dice": 0.7950672284880681,
+      "fold_results": [
+        {
+          "status": "completed",
+          "fold": 1,
+          "final_val_acc": 0.2224824355971897,
+          "final_val_dice": 0.7950672284880681,
+          "best_monitor": 0.007234689426021995,
+          "test": {
+            "loss": 0.009033086167565032,
+            "acc": 0.2224824355971897,
+            "dice": 0.7950672284880681,
+            "n_test": 2135,
+            "classification": {
+              "accuracy": 0.2224824355971897,
+              "macro_f1": 0.18199233716475097,
+              "weighted_f1": 0.08115068148985617,
+              "per_class_f1": [
+                0.0,
+                0.36398467432950193
+              ],
+              "confusion_matrix": [
+                [
+                  0,
+                  1659
+                ],
+                [
+                  1,
+                  475
+                ]
+              ],
+              "qwk": null
+            },
+            "disaggregated": {
+              "n_empty_gt": 1659,
+              "n_pos_gt": 476,
+              "empty_gt_frac": 0.7770491803278688,
+              "empty_pred_frac": 0.8379391100702576,
+              "q_empty": 0.9523809523809523,
+              "dice_all_empty1": 0.7951218830498995,
+              "dice_all_empty0": 0.055075044642405396,
+              "dice_pos_only": 0.24702777376373009,
+              "identity_max_err": 0.0
+            }
+          },
+          "fold_dir": "results/campaign2_controlled/siim_vgg16_seg_only/fold_1",
+          "optimizer_steps": 9640,
+          "final_w_seg": 5.0,
+          "final_w_cls": 1.0
+        }
+      ],
+      "paper_acc": 0.82,
+      "paper_dice": 0.99,
+      "acc_delta": -0.5975175644028102,
+      "dice_delta": -0.1949327715119319
+    }
+  },
+  "table": [
+    {
+      "dataset": "siim",
+      "encoder": "vgg16",
+      "acc": "22.25",
+      "dice": "79.51",
+      "paper_acc": 82.0,
+      "paper_dice": 99.0
+    }
+  ]
+}

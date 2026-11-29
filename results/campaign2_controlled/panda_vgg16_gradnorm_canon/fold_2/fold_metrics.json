@@ -1,0 +1,104 @@
+{
+  "run_id": "panda_vgg16_gradnorm_canon",
+  "dataset": "panda",
+  "encoder": "vgg16",
+  "fold": 2,
+  "k_folds": 5,
+  "status": "completed",
+  "task_mode": "joint",
+  "grad_method": "gradnorm_canon",
+  "seg_loss": "default",
+  "lambda_seg": 5.0,
+  "lambda_cls": 1.0,
+  "final_w_seg": 0.9272336363792419,
+  "final_w_cls": 1.0727664232254028,
+  "img_size": 128,
+  "batch_size": 32,
+  "grad_accum": 1,
+  "seed": 42,
+  "deterministic": true,
+  "n_inner_train": 7571,
+  "n_inner_val": 842,
+  "n_outer_test": 2103,
+  "best_monitor": 2.009293560628538,
+  "best_epoch": 24,
+  "final_test": {
+    "loss": 2.027523277383862,
+    "acc": 0.45981930575368524,
+    "dice": 0.38534103947070736,
+    "n_test": 2103,
+    "classification": {
+      "accuracy": 0.45981930575368524,
+      "macro_f1": 0.410283204085563,
+      "weighted_f1": 0.451070564849618,
+      "per_class_f1": [
+        0.6728395061728395,
+        0.41721854304635764,
+        0.313953488372093,
+        0.31894934333958724,
+        0.2863070539419087,
+        0.452431289640592
+      ],
+      "confusion_matrix": [
+        [
+          436,
+          72,
+          10,
+          27,
+          20,
+          10
+        ],
+        [
+          172,
+          189,
+          63,
+          52,
+          40,
+          7
+        ],
+        [
+          45,
+          46,
+          81,
+          44,
+          28,
+          24
+        ],
+        [
+          19,
+          20,
+          40,
+          85,
+          38,
+          43
+        ],
+        [
+          24,
+          46,
+          32,
+          39,
+          69,
+          39
+        ],
+        [
+          25,
+          10,
+          22,
+          41,
+          38,
+          107
+        ]
+      ],
+      "qwk": 0.5973355598982633
+    },
+    "disaggregated": {
+      "n_fg_present": 2102,
+      "empty_fg_gt_frac": 0.00047551117451260106,
+      "q_empty_fg": 0.0,
+      "dice_fg_present": 0.4243819347317158,
+      "dice_all_empty1": 0.7037158194633535,
+      "dice_all_empty0": 0.3053166995403373
+    }
+  },
+  "test_npz": "results/campaign2_controlled/panda_vgg16_gradnorm_canon/fold_2/test_preds.npz"
+}

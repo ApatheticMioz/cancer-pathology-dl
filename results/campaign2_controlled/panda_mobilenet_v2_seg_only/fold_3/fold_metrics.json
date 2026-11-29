@@ -1,0 +1,104 @@
+{
+  "run_id": "panda_mobilenet_v2_seg_only",
+  "dataset": "panda",
+  "encoder": "mobilenet_v2",
+  "fold": 3,
+  "k_folds": 5,
+  "status": "completed",
+  "task_mode": "seg_only",
+  "grad_method": "static",
+  "seg_loss": "default",
+  "lambda_seg": 5.0,
+  "lambda_cls": 1.0,
+  "final_w_seg": 5.0,
+  "final_w_cls": 1.0,
+  "img_size": 128,
+  "batch_size": 32,
+  "grad_accum": 1,
+  "seed": 42,
+  "deterministic": true,
+  "n_inner_train": 7571,
+  "n_inner_val": 842,
+  "n_outer_test": 2103,
+  "best_monitor": 0.10113895325749009,
+  "best_epoch": 40,
+  "final_test": {
+    "loss": 0.10299834134903821,
+    "acc": 0.2344270090347123,
+    "dice": 0.42534456728070374,
+    "n_test": 2103,
+    "classification": {
+      "accuracy": 0.2344270090347123,
+      "macro_f1": 0.11797610302271584,
+      "weighted_f1": 0.14453878255470962,
+      "per_class_f1": [
+        0.38776470588235296,
+        0.0076045627376425855,
+        0.014652014652014652,
+        0.17110266159695817,
+        0.12673267326732673,
+        0.0
+      ],
+      "confusion_matrix": [
+        [
+          412,
+          0,
+          2,
+          83,
+          77,
+          0
+        ],
+        [
+          388,
+          2,
+          0,
+          44,
+          87,
+          3
+        ],
+        [
+          180,
+          0,
+          2,
+          52,
+          31,
+          3
+        ],
+        [
+          183,
+          0,
+          0,
+          45,
+          17,
+          0
+        ],
+        [
+          185,
+          0,
+          1,
+          29,
+          32,
+          2
+        ],
+        [
+          203,
+          0,
+          0,
+          28,
+          12,
+          0
+        ]
+      ],
+      "qwk": -0.0572557096383608
+    },
+    "disaggregated": {
+      "n_fg_present": 2103,
+      "empty_fg_gt_frac": 0.0,
+      "q_empty_fg": null,
+      "dice_fg_present": 0.43862639638789364,
+      "dice_all_empty1": 0.7038480330097409,
+      "dice_all_empty0": 0.31701968523841556
+    }
+  },
+  "test_npz": "results/campaign2_controlled/panda_mobilenet_v2_seg_only/fold_3/test_preds.npz"
+}

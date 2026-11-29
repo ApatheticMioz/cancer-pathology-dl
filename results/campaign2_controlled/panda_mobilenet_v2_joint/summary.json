@@ -1,0 +1,106 @@
+{
+  "campaign": "campaign2_controlled",
+  "run_id": "panda_mobilenet_v2_joint",
+  "control_id": null,
+  "dataset": "panda",
+  "encoder": "mobilenet_v2",
+  "k_folds": 5,
+  "completed_folds": 1,
+  "partial": false,
+  "task_mode": "joint",
+  "seg_loss": "default",
+  "grad_method": "static",
+  "lambda_seg": 5.0,
+  "lambda_cls": 1.0,
+  "gradnorm_alpha": 0.0,
+  "img_size": 128,
+  "batch_size": 32,
+  "grad_accum": 1,
+  "seed": 42,
+  "deterministic": true,
+  "save_best_pt": true,
+  "folds": [
+    {
+      "fold": 4,
+      "status": "completed",
+      "final_test": {
+        "loss": 1.974741811102087,
+        "acc": 0.4617213504517356,
+        "dice": 0.41026255816004864,
+        "n_test": 2103,
+        "classification": {
+          "accuracy": 0.4617213504517356,
+          "macro_f1": 0.43877244440847885,
+          "weighted_f1": 0.4661696218827612,
+          "per_class_f1": [
+            0.6297640653357531,
+            0.4270833333333333,
+            0.3700159489633174,
+            0.36554621848739494,
+            0.3737024221453287,
+            0.46652267818574517
+          ],
+          "confusion_matrix": [
+            [
+              347,
+              119,
+              34,
+              15,
+              44,
+              15
+            ],
+            [
+              122,
+              205,
+              87,
+              28,
+              64,
+              17
+            ],
+            [
+              23,
+              59,
+              116,
+              18,
+              34,
+              18
+            ],
+            [
+              14,
+              23,
+              54,
+              87,
+              40,
+              28
+            ],
+            [
+              11,
+              23,
+              40,
+              33,
+              108,
+              34
+            ],
+            [
+              11,
+              8,
+              28,
+              49,
+              39,
+              108
+            ]
+          ],
+          "qwk": 0.5922440135730167
+        },
+        "disaggregated": {
+          "n_fg_present": 2102,
+          "empty_fg_gt_frac": 0.00047551117451260106,
+          "q_empty_fg": 0.0,
+          "dice_fg_present": 0.4286846113443853,
+          "dice_all_empty1": 0.7040902182311032,
+          "dice_all_empty0": 0.310129203267229
+        }
+      }
+    }
+  ]
+}

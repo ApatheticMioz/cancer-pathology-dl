@@ -1,0 +1,104 @@
+{
+  "run_id": "panda_vgg16_pcgrad",
+  "dataset": "panda",
+  "encoder": "vgg16",
+  "fold": 3,
+  "k_folds": 5,
+  "status": "completed",
+  "task_mode": "joint",
+  "grad_method": "pcgrad",
+  "seg_loss": "default",
+  "lambda_seg": 5.0,
+  "lambda_cls": 1.0,
+  "final_w_seg": 5.0,
+  "final_w_cls": 1.0,
+  "img_size": 128,
+  "batch_size": 32,
+  "grad_accum": 1,
+  "seed": 42,
+  "deterministic": true,
+  "n_inner_train": 7571,
+  "n_inner_val": 842,
+  "n_outer_test": 2103,
+  "best_monitor": 1.9251651234096951,
+  "best_epoch": 23,
+  "final_test": {
+    "loss": 1.9787493456493725,
+    "acc": 0.44365192582025675,
+    "dice": 0.4167547191224517,
+    "n_test": 2103,
+    "classification": {
+      "accuracy": 0.44365192582025675,
+      "macro_f1": 0.408735952646126,
+      "weighted_f1": 0.4363091384174066,
+      "per_class_f1": [
+        0.6403292181069958,
+        0.35476718403547675,
+        0.29856115107913667,
+        0.34801762114537443,
+        0.3037475345167653,
+        0.506993006993007
+      ],
+      "confusion_matrix": [
+        [
+          389,
+          106,
+          16,
+          7,
+          38,
+          18
+        ],
+        [
+          163,
+          160,
+          97,
+          31,
+          48,
+          25
+        ],
+        [
+          37,
+          50,
+          83,
+          38,
+          30,
+          30
+        ],
+        [
+          19,
+          21,
+          42,
+          79,
+          42,
+          42
+        ],
+        [
+          18,
+          32,
+          25,
+          28,
+          77,
+          69
+        ],
+        [
+          15,
+          9,
+          25,
+          26,
+          23,
+          145
+        ]
+      ],
+      "qwk": 0.6057272705081036
+    },
+    "disaggregated": {
+      "n_fg_present": 2103,
+      "empty_fg_gt_frac": 0.0,
+      "q_empty_fg": null,
+      "dice_fg_present": 0.4385030856292328,
+      "dice_all_empty1": 0.7045100166352091,
+      "dice_all_empty0": 0.3146700975203934
+    }
+  },
+  "test_npz": "results/campaign2_controlled/panda_vgg16_pcgrad/fold_3/test_preds.npz"
+}

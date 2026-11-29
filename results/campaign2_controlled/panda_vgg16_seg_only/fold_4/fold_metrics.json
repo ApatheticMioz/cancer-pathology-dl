@@ -1,0 +1,104 @@
+{
+  "run_id": "panda_vgg16_seg_only",
+  "dataset": "panda",
+  "encoder": "vgg16",
+  "fold": 4,
+  "k_folds": 5,
+  "status": "completed",
+  "task_mode": "seg_only",
+  "grad_method": "static",
+  "seg_loss": "default",
+  "lambda_seg": 5.0,
+  "lambda_cls": 1.0,
+  "final_w_seg": 5.0,
+  "final_w_cls": 1.0,
+  "img_size": 128,
+  "batch_size": 32,
+  "grad_accum": 1,
+  "seed": 42,
+  "deterministic": true,
+  "n_inner_train": 7571,
+  "n_inner_val": 842,
+  "n_outer_test": 2103,
+  "best_monitor": 0.09663504444890553,
+  "best_epoch": 38,
+  "final_test": {
+    "loss": 0.100276936522939,
+    "acc": 0.1383737517831669,
+    "dice": 0.4403080178966811,
+    "n_test": 2103,
+    "classification": {
+      "accuracy": 0.1383737517831669,
+      "macro_f1": 0.07041414493488386,
+      "weighted_f1": 0.05118237807027262,
+      "per_class_f1": [
+        0.0,
+        0.0,
+        0.16842105263157894,
+        0.2540638169777243,
+        0.0,
+        0.0
+      ],
+      "confusion_matrix": [
+        [
+          0,
+          0,
+          237,
+          334,
+          0,
+          3
+        ],
+        [
+          0,
+          0,
+          238,
+          285,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          80,
+          187,
+          0,
+          1
+        ],
+        [
+          0,
+          0,
+          33,
+          211,
+          0,
+          2
+        ],
+        [
+          0,
+          0,
+          49,
+          200,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          45,
+          198,
+          0,
+          0
+        ]
+      ],
+      "qwk": 0.09388414211470975
+    },
+    "disaggregated": {
+      "n_fg_present": 2102,
+      "empty_fg_gt_frac": 0.00047551117451260106,
+      "q_empty_fg": 0.0,
+      "dice_fg_present": 0.45113773894975473,
+      "dice_all_empty1": 0.7139186818317408,
+      "dice_all_empty0": 0.3197199113372956
+    }
+  },
+  "test_npz": "results/campaign2_controlled/panda_vgg16_seg_only/fold_4/test_preds.npz"
+}

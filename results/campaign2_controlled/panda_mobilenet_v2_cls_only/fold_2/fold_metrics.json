@@ -1,0 +1,104 @@
+{
+  "run_id": "panda_mobilenet_v2_cls_only",
+  "dataset": "panda",
+  "encoder": "mobilenet_v2",
+  "fold": 2,
+  "k_folds": 5,
+  "status": "completed",
+  "task_mode": "cls_only",
+  "grad_method": "static",
+  "seg_loss": "default",
+  "lambda_seg": 5.0,
+  "lambda_cls": 1.0,
+  "final_w_seg": 5.0,
+  "final_w_cls": 1.0,
+  "img_size": 128,
+  "batch_size": 32,
+  "grad_accum": 1,
+  "seed": 42,
+  "deterministic": true,
+  "n_inner_train": 7571,
+  "n_inner_val": 842,
+  "n_outer_test": 2103,
+  "best_monitor": 1.4398595006377608,
+  "best_epoch": 11,
+  "final_test": {
+    "loss": 1.4916792999614368,
+    "acc": 0.42891107941036616,
+    "dice": 0.033038315659176976,
+    "n_test": 2103,
+    "classification": {
+      "accuracy": 0.42891107941036616,
+      "macro_f1": 0.39241959320233777,
+      "weighted_f1": 0.425012776202638,
+      "per_class_f1": [
+        0.642681929681112,
+        0.3505402160864346,
+        0.30742049469964666,
+        0.3314285714285714,
+        0.2973451327433628,
+        0.4251012145748988
+      ],
+      "confusion_matrix": [
+        [
+          393,
+          80,
+          28,
+          22,
+          32,
+          20
+        ],
+        [
+          150,
+          146,
+          80,
+          48,
+          75,
+          24
+        ],
+        [
+          42,
+          34,
+          87,
+          41,
+          41,
+          23
+        ],
+        [
+          14,
+          16,
+          43,
+          87,
+          40,
+          45
+        ],
+        [
+          29,
+          27,
+          30,
+          45,
+          84,
+          34
+        ],
+        [
+          20,
+          7,
+          30,
+          37,
+          44,
+          105
+        ]
+      ],
+      "qwk": 0.5426950883283305
+    },
+    "disaggregated": {
+      "n_fg_present": 2102,
+      "empty_fg_gt_frac": 0.00047551117451260106,
+      "q_empty_fg": 0.0,
+      "dice_fg_present": 0.056308924499648534,
+      "dice_all_empty1": 0.028217339653945146,
+      "dice_all_empty0": 0.028217339653945146
+    }
+  },
+  "test_npz": "results/campaign2_controlled/panda_mobilenet_v2_cls_only/fold_2/test_preds.npz"
+}

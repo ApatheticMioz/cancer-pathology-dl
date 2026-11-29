@@ -1,0 +1,65 @@
+{
+  "campaign": "campaign2_controlled",
+  "run_id": "tcga_mobilenet_v2_noskip",
+  "control_id": "tcga_mobilenet_v2_joint",
+  "dataset": "tcga",
+  "encoder": "mobilenet_v2",
+  "k_folds": 5,
+  "completed_folds": 1,
+  "partial": false,
+  "task_mode": "joint",
+  "seg_loss": "default",
+  "grad_method": "static",
+  "lambda_seg": 5.0,
+  "lambda_cls": 1.0,
+  "gradnorm_alpha": 0.0,
+  "img_size": 256,
+  "batch_size": 32,
+  "grad_accum": 1,
+  "seed": 42,
+  "deterministic": true,
+  "save_best_pt": false,
+  "folds": [
+    {
+      "fold": 4,
+      "status": "completed",
+      "final_test": {
+        "loss": 0.3576063932850957,
+        "acc": 0.9533678756476683,
+        "dice": 0.8763347959518433,
+        "n_test": 772,
+        "classification": {
+          "accuracy": 0.9533678756476683,
+          "macro_f1": 0.9494072757987941,
+          "weighted_f1": 0.9536245811934287,
+          "per_class_f1": [
+            0.9635627530364372,
+            0.935251798561151
+          ],
+          "confusion_matrix": [
+            [
+              476,
+              25
+            ],
+            [
+              11,
+              260
+            ]
+          ],
+          "qwk": null
+        },
+        "disaggregated": {
+          "n_empty_gt": 501,
+          "n_pos_gt": 271,
+          "empty_gt_frac": 0.6489637305699482,
+          "empty_pred_frac": 0.6580310880829016,
+          "q_empty": 0.9820359281437125,
+          "dice_all_empty1": 0.8718495226315575,
+          "dice_all_empty0": 0.23454382314969222,
+          "dice_pos_only": 0.6681469795998612,
+          "identity_max_err": 0.0
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,104 @@
+{
+  "run_id": "panda_vgg16_pcgrad",
+  "dataset": "panda",
+  "encoder": "vgg16",
+  "fold": 0,
+  "k_folds": 5,
+  "status": "completed",
+  "task_mode": "joint",
+  "grad_method": "pcgrad",
+  "seg_loss": "default",
+  "lambda_seg": 5.0,
+  "lambda_cls": 1.0,
+  "final_w_seg": 5.0,
+  "final_w_cls": 1.0,
+  "img_size": 128,
+  "batch_size": 32,
+  "grad_accum": 1,
+  "seed": 42,
+  "deterministic": true,
+  "n_inner_train": 7570,
+  "n_inner_val": 842,
+  "n_outer_test": 2104,
+  "best_monitor": 1.9341728643134788,
+  "best_epoch": 22,
+  "final_test": {
+    "loss": 1.9911370042598608,
+    "acc": 0.4515209125475285,
+    "dice": 0.40740962815324,
+    "n_test": 2104,
+    "classification": {
+      "accuracy": 0.4515209125475285,
+      "macro_f1": 0.4072329823732515,
+      "weighted_f1": 0.4436646372437876,
+      "per_class_f1": [
+        0.6611433305716653,
+        0.3920750782064651,
+        0.30278884462151395,
+        0.2367758186397985,
+        0.34967320261437906,
+        0.5009416195856874
+      ],
+      "confusion_matrix": [
+        [
+          399,
+          99,
+          12,
+          8,
+          40,
+          17
+        ],
+        [
+          154,
+          188,
+          69,
+          34,
+          57,
+          21
+        ],
+        [
+          42,
+          58,
+          76,
+          26,
+          47,
+          20
+        ],
+        [
+          14,
+          35,
+          36,
+          47,
+          64,
+          49
+        ],
+        [
+          12,
+          41,
+          25,
+          16,
+          107,
+          48
+        ],
+        [
+          11,
+          15,
+          15,
+          21,
+          48,
+          133
+        ]
+      ],
+      "qwk": 0.6139063672582212
+    },
+    "disaggregated": {
+      "n_fg_present": 2104,
+      "empty_fg_gt_frac": 0.0,
+      "q_empty_fg": null,
+      "dice_fg_present": 0.4352408545272826,
+      "dice_all_empty1": 0.7084872088476506,
+      "dice_all_empty0": 0.311782511390264
+    }
+  },
+  "test_npz": "results/campaign2_controlled/panda_vgg16_pcgrad/fold_0/test_preds.npz"
+}
