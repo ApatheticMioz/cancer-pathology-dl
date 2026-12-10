@@ -2,9 +2,11 @@
 
 Two-panel publication figure built from ``results/final_registry.json``:
   - (a) Resolution scaling (128 -> 256 -> 512 px) across MobileNetV2 and VGG16
-        for Accuracy (%), QWK, and present-foreground Dice (%) with 95% CIs.
-  - (b) Absent-class channel-credit inflation (D_1 vs D_fg vs D_0) across
-        resolutions alongside Karolinska vs. Radboud stratification at 512 px.
+        for Accuracy (%, 95% CI), QWK (+/- 1 SD), and present-foreground Dice (%, 95% CI).
+  - (b) Left: Connected range/dot progression (D_0 -> D_fg -> D_1) across
+        resolutions replacing the 18-bar wall.
+        Right: Two-row provider slopegraph at 512 px (Karolinska -> Radboud)
+        with native QWK (top) rising while Dice D_1 / D_fg (bottom) fall.
 """
 
 from __future__ import annotations
@@ -21,6 +23,7 @@ matplotlib.use("Agg")
 import matplotlib.gridspec as gridspec
 import matplotlib.pyplot as plt
 import numpy as np
+from matplotlib.lines import Line2D
 
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -62,20 +65,22 @@ def build(registry_path: Path | None = None) -> list[Path]:
     registry = st.load_final_registry(registry_path)
     by_res = _panda_joint_by_res(registry)
 
-    fig = plt.figure(figsize=(st.FIG_WIDTH, 4.2))
+    fig = plt.figure(figsize=(10.4, 4.4))
     outer = gridspec.GridSpec(
         1, 2, figure=fig,
-        left=0.065, right=0.985, top=0.83, bottom=0.23,
-        wspace=0.23, width_ratios=[0.95, 1.38],
+        left=0.065, right=0.985, top=0.81, bottom=0.19,
+        wspace=0.22, width_ratios=[0.95, 1.48],
     )
     inner_a = gridspec.GridSpecFromSubplotSpec(3, 1, subplot_spec=outer[0, 0], hspace=0.14)
     ax_acc = fig.add_subplot(inner_a[0, 0])
     ax_qwk = fig.add_subplot(inner_a[1, 0], sharex=ax_acc)
     ax_dfg = fig.add_subplot(inner_a[2, 0], sharex=ax_acc)
 
-    inner_b = gridspec.GridSpecFromSubplotSpec(1, 2, subplot_spec=outer[0, 1], wspace=0.30, width_ratios=[1.15, 1.05])
+    inner_b = gridspec.GridSpecFromSubplotSpec(1, 2, subplot_spec=outer[0, 1], wspace=0.30, width_ratios=[1.12, 1.0])
     ax_b_inf = fig.add_subplot(inner_b[0, 0])
-    ax_b_prv = fig.add_subplot(inner_b[0, 1])
+    inner_b_prv = gridspec.GridSpecFromSubplotSpec(2, 1, subplot_spec=inner_b[0, 1], hspace=0.18, height_ratios=[0.9, 1.2])
+    ax_b_qwk = fig.add_subplot(inner_b_prv[0, 0])
+    ax_b_dice = fig.add_subplot(inner_b_prv[1, 0], sharex=ax_b_qwk)
 
     # ------------------------------------------------------------------
     # Panel (a): Resolution scaling 128 -> 256 -> 512 px
@@ -126,13 +131,13 @@ def build(registry_path: Path | None = None) -> list[Path]:
             bounds_qwk[0].extend(qwk_lo); bounds_qwk[1].extend(qwk_hi)
             bounds_dfg[0].extend(dfg_lo); bounds_dfg[1].extend(dfg_hi)
             for ax_m, vals, lo, hi in [(ax_acc, accs, acc_lo, acc_hi), (ax_qwk, qwks, qwk_lo, qwk_hi), (ax_dfg, dfgs, dfg_lo, dfg_hi)]:
-                st.plot_ci_errorbar(ax_m, xs_e, vals, lo, hi, color=col, marker=mk, markersize=5.0,
+                st.plot_ci_errorbar(ax_m, xs_e, vals, lo, hi, color=col, marker=mk, markersize=4.8,
                                     linestyle="-", label=lbl if ax_m is ax_acc else None)
 
     _pad_ylim(ax_acc, *bounds_acc)
     _pad_ylim(ax_qwk, *bounds_qwk)
     _pad_ylim(ax_dfg, *bounds_dfg)
-    ax_acc.legend(loc="lower center", bbox_to_anchor=(0.5, 1.05), ncol=2, frameon=False, fontsize=7.6)
+    ax_acc.legend(loc="lower center", bbox_to_anchor=(0.5, 1.05), ncol=2, frameon=False, fontsize=7.5)
     plt.setp(ax_acc.get_xticklabels(), visible=False)
     plt.setp(ax_qwk.get_xticklabels(), visible=False)
     ax_dfg.set_xticks(x_pos)
@@ -141,80 +146,99 @@ def build(registry_path: Path | None = None) -> list[Path]:
     ax_dfg.set_xlabel("Input Resolution")
 
     # ------------------------------------------------------------------
-    # Panel (b) Left: Absent-Class Channel-Credit Inflation
+    # Panel (b) Left: Connected Dot Range (D_0 -> D_fg -> D_1)
     # ------------------------------------------------------------------
     st.box_axes(ax_b_inf, x_grid=False, y_grid=True)
-    inf_items = sorted(by_res.items(), key=lambda kv: (kv[0][1], kv[0][0]))
+    inf_order = [("mobilenet_v2", 128), ("mobilenet_v2", 256), ("mobilenet_v2", 512),
+                 ("vgg16", 128), ("vgg16", 256), ("vgg16", 512)]
+    inf_items = [(k, by_res[k]) for k in inf_order if k in by_res]
     xi = np.arange(len(inf_items), dtype=float)
-    w = 0.25
-    for key, lbl, col, off in [
-        ("dice_all_empty1", r"$\overline{D}_1$ (e=1)", st.TAB10[0], -w),
-        ("dice_fg_present", r"$\overline{D}_{\mathrm{fg}}$ (fg)", st.TAB10[3], 0.0),
-        ("dice_all_empty0", r"$\overline{D}_0$ (e=0)", st.TAB10[4], w),
-    ]:
-        vals = [st.scale_pct(st.run_disagg(rdict).get(key)) for _, (_, rdict) in inf_items]
-        ax_b_inf.bar(xi + off, vals, width=w, color=col, edgecolor=st.SPINE_BLACK, linewidth=0.5, label=lbl, zorder=3)
-    for k in range(len(inf_items) - 1):
-        ax_b_inf.axvline(k + 0.5, color=st.DIVIDER_GRAY, linestyle=":", linewidth=0.8, zorder=1)
+
+    for idx, ((enc, res), (_, rdict)) in enumerate(inf_items):
+        dis = st.run_disagg(rdict)
+        d0 = st.scale_pct(dis.get("dice_all_empty0"))
+        dfg = st.scale_pct(dis.get("dice_fg_present"))
+        d1 = st.scale_pct(dis.get("dice_all_empty1"))
+        ax_b_inf.plot([idx, idx], [d0, d1], color="#B0B0B0", linewidth=2.0, zorder=2)
+        ax_b_inf.scatter([idx], [d1], color=st.TAB10[0], marker="s", s=34, edgecolors=st.SPINE_BLACK, lw=0.45,
+                         label=r"$\overline{D}_1$ (e=1)" if idx == 0 else None, zorder=4)
+        ax_b_inf.scatter([idx], [dfg], color=st.TAB10[3], marker="o", s=36, edgecolors=st.SPINE_BLACK, lw=0.45,
+                         label=r"$\overline{D}_{\mathrm{fg}}$ (fg)" if idx == 0 else None, zorder=4)
+        ax_b_inf.scatter([idx], [d0], color=st.TAB10[4], marker="D", s=30, edgecolors=st.SPINE_BLACK, lw=0.45,
+                         label=r"$\overline{D}_0$ (e=0)" if idx == 0 else None, zorder=4)
+
+    ax_b_inf.axvline(2.5, color=st.DIVIDER_GRAY, linestyle=":", linewidth=0.95, zorder=1)
     ax_b_inf.set_xticks(xi)
-    ax_b_inf.set_xticklabels([f"{'V16' if e == 'vgg16' else 'MNV2'} {r}" for (e, r), _ in inf_items],
-                             rotation=30, ha="right", fontsize=7.4)
-    ax_b_inf.legend(loc="lower center", bbox_to_anchor=(0.5, 1.02), ncol=3, frameon=False,
-                    fontsize=6.8, columnspacing=0.6, handletextpad=0.25)
-    ax_b_inf.set_ylim(0.0, 102.0)
+    ax_b_inf.set_xticklabels([f"{'V16' if e == 'vgg16' else 'MNV2'}\n{r}px" for (e, r), _ in inf_items], fontsize=7.0)
+    ax_b_inf.set_xlim(-0.55, len(inf_items) - 0.45)
+    ax_b_inf.set_ylim(24.0, 82.0)
     ax_b_inf.set_ylabel("Dice Score (%)")
-    ax_b_inf.set_title("Absent-Class Inflation", fontsize=8.8, pad=22)
+    ax_b_inf.set_xlabel("Backbone & Resolution")
+    ax_b_inf.legend(loc="lower center", bbox_to_anchor=(0.5, 1.02), ncol=3, frameon=False,
+                    fontsize=6.6, columnspacing=0.55, handletextpad=0.2)
+    ax_b_inf.set_title("Absent-Class Inflation", fontsize=8.6, pad=22)
 
     # ------------------------------------------------------------------
-    # Panel (b) Right: Provider Stratification (512 px)
+    # Panel (b) Right: Two-Row Native-Unit Provider Slopegraph (512 px)
     # ------------------------------------------------------------------
-    st.box_axes(ax_b_prv, x_grid=False, y_grid=True)
-    groups_x, groups_lbl = [], []
-    g_idx, w_p = 0, 0.20
-    m_specs = [
-        ("acc", "Acc", st.TAB10[0], -1.5 * w_p),
-        ("qwk", r"QWK$\times$100", st.TAB10[2], -0.5 * w_p),
-        ("dice_fg", r"$\overline{D}_{\mathrm{fg}}$", st.TAB10[1], 0.5 * w_p),
-        ("dice_e1", r"$\overline{D}_1$", st.TAB10[3], 1.5 * w_p),
+    st.box_axes(ax_b_qwk, x_grid=True, y_grid=True)
+    st.box_axes(ax_b_dice, x_grid=True, y_grid=True)
+
+    for enc, short_enc, col, mk in [
+        ("vgg16", "VGG16", st.TAB10[1], "o"),
+        ("mobilenet_v2", "MNV2", st.TAB10[0], "s"),
+    ]:
+        if (enc, 512) not in by_res:
+            continue
+        ps = st.run_stats(by_res[(enc, 512)][1])["provider_stratified"]
+        qk = st.safe_float(ps["karolinska"]["qwk"])
+        qr = st.safe_float(ps["radboud"]["qwk"])
+        ax_b_qwk.plot([0.0, 1.0], [qk, qr], color=col, marker=mk, markersize=4.8, linewidth=1.6, label=short_enc, zorder=3)
+        y_off_k = 0.008 if enc == "vgg16" else -0.012
+        y_off_r = -0.012 if enc == "vgg16" else 0.008
+        ax_b_qwk.text(-0.06, qk + y_off_k, f"{qk:.2f}", ha="right", va="center", fontsize=6.4, color=col)
+        ax_b_qwk.text(1.06, qr + y_off_r, f"{qr:.2f}", ha="left", va="center", fontsize=6.4, color=col)
+
+        d1_k = st.scale_pct(ps["karolinska"]["dice_all_empty1"])
+        d1_r = st.scale_pct(ps["radboud"]["dice_all_empty1"])
+        df_k = st.scale_pct(ps["karolinska"]["dice_fg_present"])
+        df_r = st.scale_pct(ps["radboud"]["dice_fg_present"])
+
+        ax_b_dice.plot([0.0, 1.0], [d1_k, d1_r], color=col, linestyle="-", marker=mk, markersize=4.8, linewidth=1.5,
+                       label=rf"{short_enc} $\overline{{D}}_1$" if enc == "vgg16" else None, zorder=3)
+        ax_b_dice.plot([0.0, 1.0], [df_k, df_r], color=col, linestyle="--", marker=mk, mfc=st.BG_WHITE, markersize=4.6,
+                       linewidth=1.35, zorder=3)
+
+        if enc == "vgg16":
+            ax_b_dice.text(-0.06, d1_k, f"{d1_k:.0f}%", ha="right", va="center", fontsize=6.4, color=col)
+            ax_b_dice.text(1.06, d1_r, f"{d1_r:.0f}%", ha="left", va="center", fontsize=6.4, color=col)
+            ax_b_dice.text(-0.06, df_k, f"{df_k:.0f}%", ha="right", va="center", fontsize=6.4, color=col)
+            ax_b_dice.text(1.06, df_r, f"{df_r:.0f}%", ha="left", va="center", fontsize=6.4, color=col)
+
+    ax_b_qwk.set_ylim(0.57, 0.72)
+    ax_b_qwk.set_ylabel("QWK", fontsize=8.4)
+    plt.setp(ax_b_qwk.get_xticklabels(), visible=False)
+    ax_b_qwk.legend(loc="lower center", bbox_to_anchor=(0.5, 1.02), ncol=2, frameon=False,
+                    fontsize=6.8, columnspacing=0.8, handletextpad=0.3)
+    ax_b_qwk.set_title("Provider Stratification (512 px)", fontsize=8.6, pad=22)
+
+    ax_b_dice.set_ylim(34.0, 96.0)
+    ax_b_dice.set_ylabel("Dice (%)", fontsize=8.4)
+    ax_b_dice.set_xticks([0.0, 1.0])
+    ax_b_dice.set_xticklabels(["Karolinska\n(3-class)", "Radboud\n(6-class)"], fontsize=7.4)
+    ax_b_dice.set_xlim(-0.34, 1.34)
+    d_leg = [
+        Line2D([0], [0], color="#444444", ls="-", lw=1.4, label=r"$\overline{D}_1$ (empty=1)"),
+        Line2D([0], [0], color="#444444", ls="--", lw=1.3, label=r"$\overline{D}_{\mathrm{fg}}$ (fg)"),
     ]
-    first_group = True
-    for enc, short_enc in [("vgg16", "V16"), ("mobilenet_v2", "MNV2")]:
-        _, rdict = by_res[(enc, 512)]
-        ps = st.run_stats(rdict)["provider_stratified"]
-        for prov_key, prov_name in [("karolinska", "Karol."), ("radboud", "Radb.")]:
-            pdat = ps[prov_key]
-            vals_map = {
-                "acc": st.scale_pct(pdat["accuracy"]),
-                "qwk": st.scale_pct(pdat["qwk"]),
-                "dice_fg": st.scale_pct(pdat["dice_fg_present"]),
-                "dice_e1": st.scale_pct(pdat["dice_all_empty1"]),
-            }
-            for mkey, mlbl, mcol, moff in m_specs:
-                v = vals_map[mkey]
-                ax_b_prv.bar(g_idx + moff, v, width=w_p, color=mcol, edgecolor=st.SPINE_BLACK,
-                             linewidth=0.5, label=mlbl if first_group else None, zorder=3)
-                if mkey in ("dice_fg", "dice_e1"):
-                    ax_b_prv.text(g_idx + moff, v + 1.5, f"{v:.0f}", ha="center", va="bottom",
-                                  fontsize=5.8, color=st.SPINE_BLACK, zorder=5)
-            first_group = False
-            groups_x.append(g_idx)
-            groups_lbl.append(f"{prov_name} ({short_enc} 512)")
-            g_idx += 1
-    for k in range(len(groups_x) - 1):
-        ax_b_prv.axvline(k + 0.5, color=st.DIVIDER_GRAY, linestyle=":", linewidth=0.8, zorder=1)
-    ax_b_prv.set_xticks(groups_x)
-    ax_b_prv.set_xticklabels(groups_lbl, rotation=30, ha="right", fontsize=7.4)
-    ax_b_prv.legend(loc="lower center", bbox_to_anchor=(0.5, 1.02), ncol=4, frameon=False,
-                    fontsize=6.6, columnspacing=0.5, handletextpad=0.22)
-    ax_b_prv.set_ylim(0.0, 102.0)
-    ax_b_prv.set_ylabel("Score (%)")
-    ax_b_prv.set_title("Provider Stratification (512 px)", fontsize=8.8, pad=22)
+    ax_b_dice.legend(handles=d_leg, loc="upper right", frameon=True, facecolor=st.BG_WHITE,
+                     edgecolor="#DDDDDD", fontsize=6.1, handlelength=1.4, handletextpad=0.3)
 
     fig.canvas.draw()
     pos_dfg = ax_dfg.get_position()
     fig.text(0.5 * (pos_dfg.x0 + pos_dfg.x1), 0.02, "(a)", ha="center", va="bottom",
              fontfamily="serif", fontsize=10.0, fontweight="normal")
-    b_center = 0.5 * (ax_b_inf.get_position().x0 + ax_b_prv.get_position().x1)
+    b_center = 0.5 * (ax_b_inf.get_position().x0 + ax_b_dice.get_position().x1)
     fig.text(b_center, 0.02, "(b)", ha="center", va="bottom",
              fontfamily="serif", fontsize=10.0, fontweight="normal")
 

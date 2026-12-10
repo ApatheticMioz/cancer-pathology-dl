@@ -4,8 +4,8 @@ Two-panel publication figure built strictly from ``results/final_registry.json``
   - (a) Paired forest plot of Delta (95% cluster-bootstrap CI) across all 7 Block E
         ablations (Macenko, No-Skip, Loss Ratios), contrasting disaggregated
         Delta D_fg against naive Delta D_1 alongside an aligned boxed numeric strip.
-  - (b) Static loss-ratio sweep (10:1, 5:1, 1:1, 1:10) on PANDA VGG16 showing
-        Accuracy, present-foreground Dice, and QWK x 100 peaking at 5:1.
+  - (b) Stacked 3-row static loss-ratio sensitivity (10:1, 5:1 Ctrl, 1:1, 1:10) on
+        PANDA VGG16 separating Accuracy (%, 95% CI), QWK (+/- 1 SD), and D_fg (%, 95% CI).
 """
 
 from __future__ import annotations
@@ -57,16 +57,20 @@ def build(registry_path: Path | None = None) -> list[Path]:
     runs = st.get_runs(registry)
     rows = _select_block_e_rows(registry)
 
-    fig = plt.figure(figsize=(st.FIG_WIDTH, 4.0))
+    fig = plt.figure(figsize=(10.4, 4.2))
     outer = gridspec.GridSpec(
         1, 2, figure=fig,
-        left=0.195, right=0.985, top=0.83, bottom=0.21,
-        wspace=0.26, width_ratios=[1.62, 0.88],
+        left=0.19, right=0.985, top=0.85, bottom=0.18,
+        wspace=0.28, width_ratios=[1.62, 0.92],
     )
-    inner_a = gridspec.GridSpecFromSubplotSpec(1, 2, subplot_spec=outer[0, 0], wspace=0.03, width_ratios=[1.15, 0.85])
+    inner_a = gridspec.GridSpecFromSubplotSpec(1, 2, subplot_spec=outer[0, 0], wspace=0.03, width_ratios=[1.12, 0.88])
     ax_a = fig.add_subplot(inner_a[0, 0])
     ax_a_tbl = fig.add_subplot(inner_a[0, 1])
-    ax_b = fig.add_subplot(outer[0, 1])
+
+    inner_b = gridspec.GridSpecFromSubplotSpec(3, 1, subplot_spec=outer[0, 1], hspace=0.14)
+    ax_b_acc = fig.add_subplot(inner_b[0, 0])
+    ax_b_qwk = fig.add_subplot(inner_b[1, 0], sharex=ax_b_acc)
+    ax_b_dfg = fig.add_subplot(inner_b[2, 0], sharex=ax_b_acc)
 
     # ------------------------------------------------------------------
     # Panel (a): Forest Plot + Boxed Aligned Numeric Strip
@@ -82,14 +86,14 @@ def build(registry_path: Path | None = None) -> list[Path]:
     all_x_vals = [0.0]
 
     hdr_y = n_rows - 0.15
-    col_xs = [0.15, 0.43, 0.70, 0.90]
+    col_xs = [0.14, 0.41, 0.67, 0.89]
     for cx, htxt, hcol in [
         (col_xs[0], r"$\Delta \overline{D}_{\mathrm{fg}}$", st.TAB10[3]),
         (col_xs[1], r"$\Delta \overline{D}_1$", st.TAB10[0]),
         (col_xs[2], r"$\Delta$Acc", st.SPINE_BLACK),
         (col_xs[3], "Comp.", "#555555"),
     ]:
-        ax_a_tbl.text(cx, hdr_y, htxt, ha="center", va="center", fontsize=7.4, color=hcol)
+        ax_a_tbl.text(cx, hdr_y, htxt, ha="center", va="center", fontsize=7.3, color=hcol)
     ax_a_tbl.axhline(n_rows - 0.45, color="#CCCCCC", linewidth=0.7, zorder=1)
 
     prev_grp = None
@@ -110,7 +114,7 @@ def build(registry_path: Path | None = None) -> list[Path]:
                             color=st.TAB10[3], marker="o", markersize=5.0, zorder=4)
         sig = "*" if (math.isfinite(p_fg) and p_fg < 0.05) else ""
         ax_a_tbl.text(col_xs[0], yc, f"{dfg:+.1f}{sig}", ha="center", va="center",
-                      fontsize=7.2, color=st.TAB10[3])
+                      fontsize=7.1, color=st.TAB10[3])
 
         d1 = st.scale_delta_pct(paired.get("delta_dice_all_empty1"))
         d1_ci = st.scale_delta_ci_pct(paired.get("delta_dice_all_empty1_ci95"))
@@ -121,16 +125,16 @@ def build(registry_path: Path | None = None) -> list[Path]:
                             color=st.TAB10[0], marker="s", markersize=4.6, mfc=st.BG_WHITE, zorder=4)
         sig1 = "*" if (math.isfinite(p_1) and p_1 < 0.05) else ""
         ax_a_tbl.text(col_xs[1], yc, f"{d1:+.1f}{sig1}", ha="center", va="center",
-                      fontsize=7.2, color=st.TAB10[0])
+                      fontsize=7.1, color=st.TAB10[0])
 
         dacc = st.scale_delta_pct(paired.get("delta_acc"))
         p_mc = st.safe_float(paired.get("mcnemar_midp"))
         asig = "*" if (math.isfinite(p_mc) and p_mc < 0.05) else ""
         ax_a_tbl.text(col_xs[2], yc, f"{dacc:+.1f}{asig}", ha="center", va="center",
-                      fontsize=7.2, color=st.SPINE_BLACK)
+                      fontsize=7.1, color=st.SPINE_BLACK)
 
         comp_txt = f"{abs(dfg / d1):.1f}x" if (abs(dfg) > 1.0 and abs(d1) > 0.1) else "---"
-        ax_a_tbl.text(col_xs[3], yc, comp_txt, ha="center", va="center", fontsize=6.9, color="#555555")
+        ax_a_tbl.text(col_xs[3], yc, comp_txt, ha="center", va="center", fontsize=6.8, color="#555555")
 
     ax_a.set_xlim(min(all_x_vals) - 2.0, max(2.2, max(all_x_vals) + 1.8))
     ax_a.set_ylim(-0.6, n_rows + 0.18)
@@ -147,12 +151,11 @@ def build(registry_path: Path | None = None) -> list[Path]:
                markersize=4.8, label=r"Naive $\Delta \overline{D}_1$ (empty=1)"),
     ]
     ax_a.legend(handles=handles, loc="lower center", bbox_to_anchor=(0.5, 1.02),
-                ncol=2, frameon=False, fontsize=7.4, columnspacing=1.0, handletextpad=0.35)
+                ncol=2, frameon=False, fontsize=7.3, columnspacing=1.0, handletextpad=0.35)
 
     # ------------------------------------------------------------------
-    # Panel (b): Static Loss-Ratio Sweep on PANDA VGG16
+    # Panel (b): 3-Row Unmixed Static Loss-Ratio Sweep on PANDA VGG16
     # ------------------------------------------------------------------
-    st.box_axes(ax_b, x_grid=True, y_grid=True)
     ratio_specs = [
         ("panda_vgg16_lambda_10_1", "10:1"),
         ("panda_vgg16_joint", "5:1\n(Ctrl)"),
@@ -161,38 +164,52 @@ def build(registry_path: Path | None = None) -> list[Path]:
     ]
     xs_r = np.arange(len(ratio_specs), dtype=float)
     accs, acc_lo, acc_hi = [], [], []
+    qwks, qwk_lo, qwk_hi = [], [], []
     dfgs, dfg_lo, dfg_hi = [], [], []
-    qwks = []
     for rid, _ in ratio_specs:
         rdict = runs[rid]
-        accs.append(st.scale_pct(st.run_cls(rdict).get("accuracy")))
+        cls_s = st.run_cls(rdict)
+        accs.append(st.scale_pct(cls_s.get("accuracy")))
         aci = st.scale_ci_pct(st.get_ci(rdict, "acc"))
         acc_lo.append(aci[0]); acc_hi.append(aci[1])
+
+        qv = st.safe_float(cls_s.get("qwk"))
+        qsd = st.safe_float(cls_s.get("sd_qwk"))
+        qwks.append(qv)
+        qwk_lo.append(qv - qsd if math.isfinite(qsd) else qv)
+        qwk_hi.append(qv + qsd if math.isfinite(qsd) else qv)
+
         dfgs.append(st.scale_pct(st.run_disagg(rdict).get("dice_fg_present")))
         dci = st.scale_ci_pct(st.get_ci(rdict, "dice_fg"))
         dfg_lo.append(dci[0]); dfg_hi.append(dci[1])
-        qwks.append(st.scale_pct(st.run_cls(rdict).get("qwk")))
 
-    st.plot_ci_errorbar(ax_b, xs_r - 0.05, accs, acc_lo, acc_hi, color=st.TAB10[0],
-                        marker="o", markersize=5.0, linestyle="-", label="Accuracy (%)")
-    st.plot_ci_errorbar(ax_b, xs_r + 0.05, dfgs, dfg_lo, dfg_hi, color=st.TAB10[3],
-                        marker="s", markersize=4.8, linestyle="-", label=r"$\overline{D}_{\mathrm{fg}}$ (%)")
-    ax_b.plot(xs_r, qwks, color=st.TAB10[2], marker="^", markersize=5.0,
-              linestyle="--", linewidth=1.3, label=r"QWK ($\times 100$)", zorder=4)
+    for ax_m, vals, lo, hi, col, mk, ylabel in [
+        (ax_b_acc, accs, acc_lo, acc_hi, st.TAB10[0], "o", "Acc. (%)"),
+        (ax_b_qwk, qwks, qwk_lo, qwk_hi, st.TAB10[2], "^", "QWK"),
+        (ax_b_dfg, dfgs, dfg_lo, dfg_hi, st.TAB10[3], "s", r"$\overline{D}_{\mathrm{fg}}$ (%)"),
+    ]:
+        st.box_axes(ax_m, x_grid=True, y_grid=True)
+        ax_m.axvline(1.0, color=st.REF_GRAY, linestyle="--", linewidth=0.9, zorder=1)
+        st.plot_ci_errorbar(ax_m, xs_r, vals, lo, hi, color=col, marker=mk,
+                            markersize=4.8, linestyle="-", capsize=2.6, zorder=4)
+        vmin = min(lo)
+        vmax = max(hi)
+        span = max(vmax - vmin, 0.03 if vmax <= 1.0 else 1.5)
+        ax_m.set_ylim(vmin - 0.25 * span, vmax + 0.25 * span)
+        ax_m.set_ylabel(ylabel, fontsize=8.0)
 
-    ax_b.set_xticks(xs_r)
-    ax_b.set_xticklabels([s[1] for s in ratio_specs], fontsize=7.6)
-    ax_b.set_xlim(-0.4, len(ratio_specs) - 0.6)
-    ax_b.set_ylim(41.0, 64.0)
-    ax_b.set_xlabel(r"Static Ratio $\lambda_{\mathrm{seg}} : \lambda_{\mathrm{cls}}$ (PANDA VGG16)")
-    ax_b.set_ylabel("Outer-Test Score (% / QWK x 100)")
-    ax_b.legend(loc="lower center", bbox_to_anchor=(0.5, 1.02), ncol=2,
-                frameon=False, fontsize=7.0, columnspacing=0.8, handletextpad=0.3)
+    plt.setp(ax_b_acc.get_xticklabels(), visible=False)
+    plt.setp(ax_b_qwk.get_xticklabels(), visible=False)
+    ax_b_dfg.set_xticks(xs_r)
+    ax_b_dfg.set_xticklabels([s[1] for s in ratio_specs], fontsize=7.5)
+    ax_b_dfg.set_xlim(-0.4, len(ratio_specs) - 0.6)
+    ax_b_dfg.set_xlabel(r"Static Ratio $\lambda_{\mathrm{seg}} : \lambda_{\mathrm{cls}}$")
+    ax_b_acc.set_title("PANDA VGG16 Sweep", fontsize=8.4, pad=8)
 
     fig.canvas.draw()
     a_center = 0.5 * (ax_a.get_position().x0 + ax_a_tbl.get_position().x1)
     fig.text(a_center, 0.02, "(a)", ha="center", va="bottom", fontfamily="serif", fontsize=10.0)
-    b_center = 0.5 * (ax_b.get_position().x0 + ax_b.get_position().x1)
+    b_center = 0.5 * (ax_b_dfg.get_position().x0 + ax_b_dfg.get_position().x1)
     fig.text(b_center, 0.02, "(b)", ha="center", va="bottom", fontfamily="serif", fontsize=10.0)
 
     return st.save_figure(fig, "fig7_ablations_forest")

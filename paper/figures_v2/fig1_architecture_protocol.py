@@ -143,11 +143,13 @@ def _arrow(
     y1: float,
     *,
     dashed: bool = False,
+    linestyle: str | None = None,
     color: str = st.SPINE_BLACK,
     lw: float = 0.9,
     mutation_scale: float = 9.0,
     rad: float = 0.0,
 ) -> None:
+    ls = linestyle if linestyle is not None else ("--" if dashed else "-")
     ax.annotate(
         "",
         xy=(x1, y1),
@@ -156,7 +158,7 @@ def _arrow(
             arrowstyle="-|>",
             color=color,
             lw=lw,
-            linestyle="--" if dashed else "-",
+            linestyle=ls,
             mutation_scale=mutation_scale,
             connectionstyle=f"arc3,rad={rad}",
             shrinkA=0,
@@ -179,7 +181,7 @@ def build(registry_path: Path | None = None) -> list[Path]:
     # (a) Multi-Modal Cohort Input (Red dashed zone)
     # ------------------------------------------------------------------
     _draw_stage_container(
-        ax, 1.2, 6.4, 21.0, 47.0,
+        ax, 1.0, 6.4, 22.0, 47.0,
         st.STAGE_COLORS["input"],
         "(a) Cohort Input & Split",
     )
@@ -203,20 +205,20 @@ def build(registry_path: Path | None = None) -> list[Path]:
     for idx, (name, sub) in enumerate(cohorts):
         yc = y_top - idx * 8.6
         _draw_white_node(
-            ax, 2.6, yc, 18.2, 6.8,
-            name, sub, title_size=7.8, sub_size=6.5,
+            ax, 2.1, yc, 19.8, 6.8,
+            name, sub, title_size=7.7, sub_size=6.2,
         )
 
     _draw_white_node(
-        ax, 2.6, 8.0, 18.2, 5.8,
+        ax, 2.1, 8.0, 19.8, 5.8,
         "GroupKFold + Macenko",
         "Zero patient leakage (5-fold)",
-        title_size=7.5, sub_size=6.4,
+        title_size=7.4, sub_size=6.2,
     )
 
     # Forward arrow (a) -> (b)
-    _arrow(ax, 22.5, 32.5, 25.3, 32.5, lw=1.0)
-    ax.text(23.9, 33.9, r"$\mathbf{x}$", ha="center", va="bottom", fontsize=8.5)
+    _arrow(ax, 23.3, 32.5, 25.5, 32.5, lw=1.0)
+    ax.text(24.4, 33.9, r"$\mathbf{x}$", ha="center", va="bottom", fontsize=8.5)
 
     # ------------------------------------------------------------------
     # (b) Shared Encoder, Dual Heads & Skip Ablation (Steel Blue zone)
@@ -238,7 +240,7 @@ def build(registry_path: Path | None = None) -> list[Path]:
         ax, 27.4, 30.8, 13.0, 7.6,
         "Skip Gate",
         r"$\alpha_{\mathrm{skip}} \in \{0, 1\}$" + "\n(No-Skip)",
-        title_size=7.6, sub_size=6.4, linestyle="--",
+        title_size=7.6, sub_size=6.4, linestyle=":",
     )
     _draw_white_node(
         ax, 42.2, 30.8, 13.0, 7.6,
@@ -263,7 +265,7 @@ def build(registry_path: Path | None = None) -> list[Path]:
         title_size=7.6, sub_size=6.6,
     )
 
-    _arrow(ax, 33.9, 30.6, 33.9, 26.8, dashed=True)
+    _arrow(ax, 33.9, 30.6, 33.9, 26.8, linestyle=":")
     _arrow(ax, 44.5, 30.6, 37.2, 26.8)
     _arrow(ax, 48.7, 30.6, 48.7, 26.8)
 
@@ -368,22 +370,23 @@ def build(registry_path: Path | None = None) -> list[Path]:
     # Bottom Icon Legend Strip
     # ------------------------------------------------------------------
     handles = [
-        Line2D([0], [0], color=st.SPINE_BLACK, lw=1.0, ls="-", label="Forward / evaluation flow"),
-        Line2D([0], [0], color=st.SPINE_BLACK, lw=1.0, ls="--", label="Gradient probe / skip gate"),
+        Line2D([0], [0], color=st.SPINE_BLACK, lw=1.0, ls="-", label="Forward / loss flow"),
+        Line2D([0], [0], color=st.SPINE_BLACK, lw=1.0, ls="--", label="Gradient probe"),
+        Line2D([0], [0], color=st.SPINE_BLACK, lw=1.1, ls=":", label="Skip-gate ablation"),
         patches.Patch(facecolor=st.BG_WHITE, edgecolor=st.SPINE_BLACK, lw=0.85, label="Compute / audit module"),
-        patches.Patch(facecolor=st.BG_WHITE, edgecolor=st.STAGE_COLORS["arch"], lw=1.1, ls="--", label="Pipeline stage container"),
+        patches.Patch(facecolor=st.BG_WHITE, edgecolor=st.STAGE_COLORS["arch"], lw=1.1, ls="--", label="Stage container"),
     ]
     ax.legend(
         handles=handles,
         loc="lower center",
         bbox_to_anchor=(0.5, 0.01),
-        ncol=4,
+        ncol=5,
         frameon=True,
         facecolor=st.BG_WHITE,
         edgecolor="#CCCCCC",
-        fontsize=7.5,
-        handlelength=2.0,
-        columnspacing=1.5,
+        fontsize=7.1,
+        handlelength=1.7,
+        columnspacing=1.0,
     )
 
     return st.save_figure(fig, "fig1_architecture_protocol")

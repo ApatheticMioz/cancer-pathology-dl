@@ -235,6 +235,74 @@ def load_grad_weights(run_id: str) -> tuple[np.ndarray, np.ndarray, np.ndarray, 
     return ep_arr, ws_mean, ws_sd, wc_mean, wc_sd
 
 
+def load_grad_trajectory_folds(
+    run_id: str,
+    *,
+    min_folds: int = 2,
+) -> tuple[np.ndarray, dict[str, tuple[np.ndarray, np.ndarray, np.ndarray]]]:
+    """Aggregate 5-fold epoch-wise median and IQR (q25, q75) from grad_log.jsonl.
+
+    Returns ``(epochs, stats)`` where ``stats[key] = (median, q25, q75)`` for
+    ``norm_ratio``, ``mean_cos_sim``, and ``conflict_rate``.
+    """
+    c2_dir = REPO_ROOT / "results" / "campaign2_controlled" / run_id
+    buckets: dict[str, dict[int, list[float]]] = {
+        "norm_ratio": {},
+        "mean_cos_sim": {},
+        "conflict_rate": {},
+    }
+    for k in range(5):
+        p = c2_dir / f"fold_{k}" / "grad_log.jsonl"
+        if not p.is_file():
+            continue
+        for line in p.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            rec = json.loads(line)
+            ep = rec.get("epoch")
+            if ep is None:
+                continue
+            ep_i = int(ep)
+            nr = rec.get("norm_ratio")
+            if nr is None:
+                nc, ns = rec.get("mean_norm_cls"), rec.get("mean_norm_seg")
+                if nc is not None and ns is not None and float(ns) > 0:
+                    nr = float(nc) / float(ns)
+            if nr is not None and math.isfinite(float(nr)):
+                buckets["norm_ratio"].setdefault(ep_i, []).append(float(nr))
+            for key in ("mean_cos_sim", "conflict_rate"):
+                val = rec.get(key)
+                if val is not None and math.isfinite(float(val)):
+                    buckets[key].setdefault(ep_i, []).append(float(val))
+
+    all_eps = sorted(set().union(*(b.keys() for b in buckets.values())))
+    valid_eps = [
+        e for e in all_eps
+        if max((len(buckets[k].get(e, [])) for k in buckets), default=0) >= min_folds
+    ]
+    if not valid_eps:
+        return np.array([], dtype=int), {}
+
+    ep_arr = np.asarray(valid_eps, dtype=int)
+    out: dict[str, tuple[np.ndarray, np.ndarray, np.ndarray]] = {}
+    for key, ep_map in buckets.items():
+        med, q25, q75 = [], [], []
+        for e in valid_eps:
+            vals = ep_map.get(e, [])
+            if vals:
+                arr = np.asarray(vals, dtype=float)
+                med.append(float(np.median(arr)))
+                q25.append(float(np.percentile(arr, 25)))
+                q75.append(float(np.percentile(arr, 75)))
+            else:
+                med.append(float("nan"))
+                q25.append(float("nan"))
+                q75.append(float("nan"))
+        out[key] = (np.asarray(med), np.asarray(q25), np.asarray(q75))
+    return ep_arr, out
+
+
 def add_panel_label(
     ax: matplotlib.axes.Axes,
     label: str,
