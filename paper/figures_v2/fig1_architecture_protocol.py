@@ -211,8 +211,8 @@ def build(registry_path: Path | None = None) -> list[Path]:
 
     _draw_white_node(
         ax, 2.1, 8.0, 19.8, 5.8,
-        "GroupKFold + Macenko",
-        "Zero patient leakage (5-fold)",
+        "5-Fold Nested CV",
+        "Cohort-aware grouping",
         title_size=7.4, sub_size=6.2,
     )
 
@@ -245,7 +245,7 @@ def build(registry_path: Path | None = None) -> list[Path]:
     _draw_white_node(
         ax, 42.2, 30.8, 13.0, 7.6,
         r"Bottleneck $\mathbf{z}$",
-        r"Latent map ($H/32$)",
+        "Bottleneck features",
         title_size=7.6, sub_size=6.5,
     )
 
@@ -272,8 +272,8 @@ def build(registry_path: Path | None = None) -> list[Path]:
     _draw_white_node(
         ax, 27.4, 7.8, 13.0, 7.8,
         r"$\mathcal{L}_{\mathrm{seg}}$ Loss",
-        "BCE/CE,\nBCE+Dice, FT",
-        title_size=7.6, sub_size=6.4,
+        "Pixel BCE, BCE+Dice,\nFocal-Tversky",
+        title_size=7.6, sub_size=5.9,
     )
     _draw_white_node(
         ax, 42.2, 7.8, 13.0, 7.8,
@@ -303,7 +303,8 @@ def build(registry_path: Path | None = None) -> list[Path]:
     _draw_white_node(
         ax, 61.9, 42.4, 17.4, 7.2,
         "Shared-Enc Probe",
-        r"$\cos(\mathbf{g}_{\mathrm{cls}}, \mathbf{g}_{\mathrm{seg}})$, $\|\mathbf{g}_c\|/\|\mathbf{g}_s\|$",
+        r"$\cos(\mathbf{g}_{\mathrm{cls}}, \mathbf{g}_{\mathrm{seg}})$, "
+        r"$\|\mathbf{g}_{\mathrm{cls}}\|/\|\mathbf{g}_{\mathrm{seg}}\|$",
         title_size=7.7, sub_size=6.5,
     )
     _draw_white_node(
@@ -338,22 +339,22 @@ def build(registry_path: Path | None = None) -> list[Path]:
     _draw_stage_container(
         ax, 84.0, 6.4, 18.8, 47.0,
         st.STAGE_COLORS["blocks"],
-        "(d) Blocks A\u2013E & Audit",
+        "(d) Study Phases & Audit",
     )
 
     blocks = [
-        ("Block A: MTL Transfer", "joint vs cls_only / seg_only"),
-        ("Block B: Loss Geometry", "BCE vs BCE+Dice vs FT"),
-        ("Block C: Gradient Opt", "Static, GN-P/C, PCGrad"),
-        ("Block D: PANDA Res.", "128 \u2192 256 \u2192 512 px"),
-        ("Block E: Ablations", "Macenko, No-Skip, Ratios"),
+        ("1. MTL Transfer", "4 cohorts, 2 encoders"),
+        ("2. Overlap Losses", "BCE, BCE+Dice, Focal-Tversky"),
+        ("3. Gradient Optimization", "GradNorm & PCGrad vs Static"),
+        ("4. PANDA Resolution", "256 → 512 px, providers"),
+        ("5. Ablations", "Skip conn., Macenko stain"),
     ]
     by_top = 44.0
     for idx, (btitle, bsub) in enumerate(blocks):
         yb = by_top - idx * 6.9
         _draw_white_node(
             ax, 85.2, yb, 16.4, 5.5,
-            btitle, bsub, title_size=7.0, sub_size=6.0,
+            btitle, bsub, title_size=6.8, sub_size=5.4,
         )
         if idx < len(blocks) - 1:
             _arrow(ax, 93.4, yb - 0.1, 93.4, yb - 1.3, lw=0.7)
@@ -362,7 +363,7 @@ def build(registry_path: Path | None = None) -> list[Path]:
     _draw_white_node(
         ax, 85.2, 8.0, 16.4, 6.8,
         "Disaggregated Audit",
-        r"$\overline{D}_+, \overline{D}_1$, 10k Boot," + "\nMcNemar / Wilcoxon",
+        r"$\overline{D}_{\mathrm{pos}}, \overline{D}_{1}$, 10k boot" + "\nMcNemar / Wilcoxon",
         title_size=7.0, sub_size=5.9,
     )
 

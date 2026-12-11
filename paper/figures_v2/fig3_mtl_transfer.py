@@ -188,7 +188,7 @@ def build(registry_path: Path | None = None) -> list[Path]:
         Line2D([0], [0], color=st.TAB10[3], marker="o", ls="none", markersize=4.8,
                label=r"$\Delta \overline{D}_{\mathrm{fg}}$ (joint $-$ seg_only)"),
         Line2D([0], [0], color=st.SPINE_BLACK, marker="o", ls="none", markersize=4.6, label="VGG16"),
-        Line2D([0], [0], color=st.SPINE_BLACK, marker="s", ls="none", markersize=4.6, label="MobileNetV2"),
+        Line2D([0], [0], color=st.SPINE_BLACK, marker="s", ls="none", markersize=4.6, label="MNV2"),
     ]
     ax_a1.legend(
         handles=leg_handles, loc="lower center", bbox_to_anchor=(0.5, 1.03),

@@ -40,15 +40,15 @@ else:
 def _select_siim_runs(registry: dict[str, Any]) -> list[tuple[str, str, dict[str, Any], str, str]]:
     """Return ordered list of (run_id, short_label, run_dict, color, marker) for SIIM."""
     specs = [
-        ("Joint BCE (V16)", ["siim_vgg16_joint", "siim_vgg16"],
+        ("Pixel BCE (VGG16)", ["siim_vgg16_joint", "siim_vgg16"],
          dict(dataset="siim", encoder="vgg16", task_mode="joint", seg_loss="default",
               grad_method="static", no_skip_connections=False, no_macenko=False),
          st.TAB10[3], "o"),
-        ("Seg-Only (V16)", ["siim_vgg16_seg_only"],
+        ("Seg-Only (VGG16)", ["siim_vgg16_seg_only"],
          dict(dataset="siim", encoder="vgg16", task_mode="seg_only", seg_loss="default",
               grad_method="static", no_skip_connections=False, no_macenko=False),
          st.TAB10[5], "o"),
-        ("Joint BCE (MNV2)", ["siim_mobilenet_v2_joint", "siim_mobilenet_v2"],
+        ("Pixel BCE (MNV2)", ["siim_mobilenet_v2_joint", "siim_mobilenet_v2"],
          dict(dataset="siim", encoder="mobilenet_v2", task_mode="joint", seg_loss="default",
               grad_method="static", no_skip_connections=False, no_macenko=False),
          st.TAB10[3], "s"),
@@ -56,16 +56,16 @@ def _select_siim_runs(registry: dict[str, Any]) -> list[tuple[str, str, dict[str
          dict(dataset="siim", encoder="mobilenet_v2", task_mode="seg_only", seg_loss="default",
               grad_method="static", no_skip_connections=False, no_macenko=False),
          st.TAB10[5], "s"),
-        ("BCE+Dice (V16)", ["siim_vgg16_bce_dice"],
+        ("BCE+Dice (VGG16)", ["siim_vgg16_bce_dice"],
          dict(dataset="siim", encoder="vgg16", seg_loss="bce_dice"),
          st.TAB10[0], "o"),
-        ("Focal-Tv (V16)", ["siim_vgg16_focal_tversky"],
+        ("Focal-Tversky (VGG16)", ["siim_vgg16_focal_tversky"],
          dict(dataset="siim", encoder="vgg16", seg_loss="focal_tversky"),
          st.TAB10[2], "o"),
         ("BCE+Dice (MNV2)", ["siim_mobilenet_v2_bce_dice"],
          dict(dataset="siim", encoder="mobilenet_v2", seg_loss="bce_dice"),
          st.TAB10[0], "s"),
-        ("Focal-Tv (MNV2)", ["siim_mobilenet_v2_focal_tversky"],
+        ("Focal-Tversky (MNV2)", ["siim_mobilenet_v2_focal_tversky"],
          dict(dataset="siim", encoder="mobilenet_v2", seg_loss="focal_tversky"),
          st.TAB10[2], "s"),
     ]
@@ -193,19 +193,19 @@ def build(registry_path: Path | None = None) -> list[Path]:
         pts.append((label, d_pos, d_all1, color))
 
     zoom_offsets = {
-        "Joint BCE (MNV2)": (0.8, 74.65, "left"),
-        "Joint BCE (V16)": (9.5, 75.35, "left"),
+        "Pixel BCE (MNV2)": (0.8, 74.65, "left"),
+        "Pixel BCE (VGG16)": (9.5, 75.35, "left"),
         "Seg-Only (MNV2)": (14.5, 81.10, "center"),
-        "Seg-Only (V16)": (24.5, 81.65, "center"),
+        "Seg-Only (VGG16)": (24.5, 81.65, "center"),
         "BCE+Dice (MNV2)": (25.5, 75.15, "center"),
-        "Focal-Tv (MNV2)": (36.0, 74.45, "center"),
-        "BCE+Dice (V16)": (36.8, 81.35, "center"),
-        "Focal-Tv (V16)": (43.2, 79.75, "right"),
+        "Focal-Tversky (MNV2)": (36.0, 74.45, "center"),
+        "BCE+Dice (VGG16)": (36.8, 81.35, "center"),
+        "Focal-Tversky (VGG16)": (43.2, 79.75, "right"),
     }
     for lbl, px, py, col in pts:
         if lbl in zoom_offsets:
             tx, ty, ha_s = zoom_offsets[lbl]
-            short = lbl.replace(" (MNV2)", " M").replace(" (V16)", " V")
+            short = lbl.replace(" (MNV2)", " M").replace(" (VGG16)", " V")
             ax_a_zoom.annotate(
                 short, xy=(px, py), xytext=(tx, ty),
                 fontsize=5.7, color=col, ha=ha_s, va="center",
@@ -224,7 +224,7 @@ def build(registry_path: Path | None = None) -> list[Path]:
     ax_a_full.set_ylim(0.0, 106.0)
     ax_a_full.set_yticks([0, 25, 50, 75, 100])
     ax_a_full.set_ylabel(r"Full $\overline{D}_1$ (%)", fontsize=8.0)
-    ax_a_full.set_xlabel(r"True Positive Dice $\overline{D}_+$ (%)", fontsize=8.2)
+    ax_a_full.set_xlabel(r"Positive-Case Dice $\overline{D}_{\mathrm{pos}}$ (%)", fontsize=8.2)
     ax_a_full.tick_params(labelsize=7.0)
 
     ax_a_zoom.legend(
@@ -292,8 +292,8 @@ def build(registry_path: Path | None = None) -> list[Path]:
         plt.setp(ax_b2.get_yticklabels(), visible=False)
 
         b_handles = [
-            Line2D([0], [0], color=st.TAB10[3], marker="o", ls="none", markersize=4.6, label=r"$\overline{D}_+$ (pos-only)"),
-            Line2D([0], [0], color=st.TAB10[0], marker="s", ls="none", markersize=4.3, label=r"$\overline{D}_1$ (all, empty=1)"),
+            Line2D([0], [0], color=st.TAB10[3], marker="o", ls="none", markersize=4.6, label=r"$\overline{D}_{\mathrm{pos}}$ (positive cases)"),
+            Line2D([0], [0], color=st.TAB10[0], marker="s", ls="none", markersize=4.3, label=r"$\overline{D}_{1}$ (all, empty=1)"),
             Line2D([0], [0], color=st.TAB10[2], marker="D", ls="none", markersize=4.0, label=r"$q_{\mathrm{empty}}$"),
         ]
         ax_b1.legend(handles=b_handles, loc="lower left", bbox_to_anchor=(-0.06, 1.03),
@@ -314,7 +314,7 @@ def build(registry_path: Path | None = None) -> list[Path]:
     max_nr = 1.0
     plotted = False
     for rid, lbl, rdict, color, marker in joint_runs:
-        ls = "-" if "V16" in lbl else "--"
+        ls = "-" if "VGG16" in lbl else "--"
         eps, fstats = st.load_grad_trajectory_folds(rid)
         if eps.size == 0:
             eps, series = st.extract_grad_trajectory(rdict)

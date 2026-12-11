@@ -103,6 +103,10 @@ class MultiTaskUNet(nn.Module):
         seg_classes: Number of segmentation classes (1 = binary sigmoid).
         skip_connections: If False, bypass UNet decoder skip connections
             by zeroing intermediate encoder features (ablation study).
+        encoder_weights: SMP pretrained-encoder tag (default 'imagenet').
+            Pass None to build a randomly initialised encoder; required when
+            checkpoint state dicts are loaded immediately afterwards on
+            machines without Hub access.
     """
 
     def __init__(
@@ -111,11 +115,12 @@ class MultiTaskUNet(nn.Module):
         num_classes: int,
         seg_classes: int,
         skip_connections: bool = True,
+        encoder_weights: str | None = "imagenet",
     ):
         super().__init__()
         self.unet = smp.Unet(
             encoder_name=encoder_name,
-            encoder_weights="imagenet",
+            encoder_weights=encoder_weights,
             in_channels=3,
             classes=seg_classes,
             activation=None,

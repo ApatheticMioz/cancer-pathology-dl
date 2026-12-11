@@ -70,8 +70,8 @@ def build(
     st.box_axes(ax_a2, x_grid=True, y_grid=False)
 
     stratum_specs = [
-        ("panda_karolinska", "PANDA Karol. (n=5,456)", st.TAB10[0], "o", 0.20),
-        ("panda_radboud", "PANDA Radb. (n=5,060)", st.TAB10[1], "s", 0.0),
+        ("panda_karolinska", "PANDA Karolinska (n=5,456)", st.TAB10[0], "o", 0.20),
+        ("panda_radboud", "PANDA Radboud (n=5,060)", st.TAB10[1], "s", 0.0),
         ("pannuke_overall", "PanNuke (n=7,901)", st.TAB10[3], "D", -0.20),
     ]
     metric_specs = [

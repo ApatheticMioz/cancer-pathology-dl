@@ -68,7 +68,7 @@ ENCODER_MARKERS: dict[str, str] = {
 
 ENCODER_LABELS: dict[str, str] = {
     "vgg16": "VGG16",
-    "mobilenet_v2": "MobileNetV2",
+    "mobilenet_v2": "MNV2",
 }
 
 # Stage container dashed border colors (catrian_p9-09.png convention)
@@ -116,7 +116,9 @@ def apply_aiim_style() -> None:
 
     rc["font.family"] = "sans-serif"
     rc["font.sans-serif"] = ["DejaVu Sans", "Helvetica", "Arial"]
-    rc["mathtext.fontset"] = "cm"
+    # STIX math keeps the serif look but embeds proper ToUnicode mappings so
+    # text extractors (pdftotext) recover "ρ = 77.7%" instead of "½ = 77:7%".
+    rc["mathtext.fontset"] = "stix"
 
     # Calibrated for FIG_WIDTH = 10.0 in scaled to ~6.6 in LaTeX \textwidth (0.66x)
     rc["font.size"] = 9.2

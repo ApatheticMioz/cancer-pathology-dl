@@ -82,11 +82,15 @@ def _load_cpu_model(ckpt_path: Path, cfg: dict[str, Any], dataset: str) -> Any:
     meta = DATASET_META[dataset]
     encoder = str(cfg.get("encoder", "vgg16"))
     skip_conn = not bool(cfg.get("no_skip_connections", False))
+    # The checkpoint state dict below overwrites every parameter, so the
+    # ImageNet-prefetched encoder weights are discarded anyway; skipping the
+    # Hub fetch keeps qualitative rendering reproducible offline.
     model = MultiTaskUNet(
         encoder_name=encoder,
         num_classes=int(meta["num_classes"]),
         seg_classes=int(meta["seg_classes"]),
         skip_connections=skip_conn,
+        encoder_weights=None,
     ).to("cpu")
     try:
         state = torch.load(ckpt_path, map_location="cpu", weights_only=True)
@@ -304,9 +308,9 @@ def _infer_siim_block_b() -> dict[str, Any]:
         "img_rgb": img_rgb, "gt": gt, "tile_idx": int(chosen),
         "crop_box": _apical_crop_box(gt),
         "preds": [
-            ("Block A: Pixel-BCE", p_bce, _tile_dice(gt, p_bce, seg_classes, None)),
-            ("Block B: Batch BCE+Dice", p_bd, _tile_dice(gt, p_bd, seg_classes, None)),
-            ("Block B: Focal-Tversky", p_ft, _tile_dice(gt, p_ft, seg_classes, None)),
+            ("Pixel BCE", p_bce, _tile_dice(gt, p_bce, seg_classes, None)),
+            ("BCE+Dice", p_bd, _tile_dice(gt, p_bd, seg_classes, None)),
+            ("Focal-Tversky", p_ft, _tile_dice(gt, p_ft, seg_classes, None)),
         ],
     }
 
@@ -334,7 +338,7 @@ def build() -> list[Path]:
                            is_gt=True, line1="Reference GT", line2=f"(tile #{rec['tile_idx']})")
         _draw_overlay_tile(ax_pr, rec["img_rgb"], rec["pred"], rec["seg_classes"], rec["fg_classes"],
                            is_gt=False, gt_ref_mask=rec["gt"] if rec["seg_classes"] == 1 else None,
-                           line1="Block A Prediction", line2=f"DSC = {rec['dice']:.4f}")
+                           line1="Joint Prediction", line2=f"Dice = {rec['dice']:.4f}")
         pos = ax_in.get_position()
         fig.text(pos.x0 - 0.018, 0.5 * (pos.y0 + pos.y1), f"{rec['label']}\n(VGG16)",
                  ha="right", va="center", fontsize=8.8, fontfamily="sans-serif", color=st.SPINE_BLACK)
@@ -360,7 +364,7 @@ def build() -> list[Path]:
     for col_i, (method_lbl, pmask, dsc_val) in enumerate(siim_cmp["preds"], start=1):
         ax_m = fig.add_subplot(gs_b[0, col_i])
         _draw_overlay_tile(ax_m, siim_cmp["img_rgb"], pmask, 1, None,
-                           is_gt=False, gt_ref_mask=siim_cmp["gt"], line1=method_lbl, line2=f"DSC = {dsc_val:.4f}")
+                           is_gt=False, gt_ref_mask=siim_cmp["gt"], line1=method_lbl, line2=f"Dice = {dsc_val:.4f}")
         ax_mz = fig.add_subplot(gs_b[1, col_i])
         _draw_overlay_tile(ax_mz, siim_cmp["img_rgb"], pmask, 1, None,
                            is_gt=False, gt_ref_mask=siim_cmp["gt"], crop_box=siim_cmp["crop_box"])

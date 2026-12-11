@@ -161,18 +161,18 @@ def build(registry_path: Path | None = None) -> list[Path]:
         d1 = st.scale_pct(dis.get("dice_all_empty1"))
         ax_b_inf.plot([idx, idx], [d0, d1], color="#B0B0B0", linewidth=2.0, zorder=2)
         ax_b_inf.scatter([idx], [d1], color=st.TAB10[0], marker="s", s=34, edgecolors=st.SPINE_BLACK, lw=0.45,
-                         label=r"$\overline{D}_1$ (e=1)" if idx == 0 else None, zorder=4)
+                         label=r"$\overline{D}_{1}$ (empty=1)" if idx == 0 else None, zorder=4)
         ax_b_inf.scatter([idx], [dfg], color=st.TAB10[3], marker="o", s=36, edgecolors=st.SPINE_BLACK, lw=0.45,
                          label=r"$\overline{D}_{\mathrm{fg}}$ (fg)" if idx == 0 else None, zorder=4)
         ax_b_inf.scatter([idx], [d0], color=st.TAB10[4], marker="D", s=30, edgecolors=st.SPINE_BLACK, lw=0.45,
-                         label=r"$\overline{D}_0$ (e=0)" if idx == 0 else None, zorder=4)
+                         label=r"$\overline{D}_{0}$ (empty=0)" if idx == 0 else None, zorder=4)
 
     ax_b_inf.axvline(2.5, color=st.DIVIDER_GRAY, linestyle=":", linewidth=0.95, zorder=1)
     ax_b_inf.set_xticks(xi)
-    ax_b_inf.set_xticklabels([f"{'V16' if e == 'vgg16' else 'MNV2'}\n{r}px" for (e, r), _ in inf_items], fontsize=7.0)
+    ax_b_inf.set_xticklabels([f"{'VGG16' if e == 'vgg16' else 'MNV2'}\n{r}px" for (e, r), _ in inf_items], fontsize=6.6)
     ax_b_inf.set_xlim(-0.55, len(inf_items) - 0.45)
     ax_b_inf.set_ylim(24.0, 82.0)
-    ax_b_inf.set_ylabel("Dice Score (%)")
+    ax_b_inf.set_ylabel("Dice (%)")
     ax_b_inf.set_xlabel("Backbone & Resolution")
     ax_b_inf.legend(loc="lower center", bbox_to_anchor=(0.5, 1.02), ncol=3, frameon=False,
                     fontsize=6.6, columnspacing=0.55, handletextpad=0.2)
@@ -228,7 +228,7 @@ def build(registry_path: Path | None = None) -> list[Path]:
     ax_b_dice.set_xticklabels(["Karolinska\n(3-class)", "Radboud\n(6-class)"], fontsize=7.4)
     ax_b_dice.set_xlim(-0.34, 1.34)
     d_leg = [
-        Line2D([0], [0], color="#444444", ls="-", lw=1.4, label=r"$\overline{D}_1$ (empty=1)"),
+        Line2D([0], [0], color="#444444", ls="-", lw=1.4, label=r"$\overline{D}_{1}$ (empty=1)"),
         Line2D([0], [0], color="#444444", ls="--", lw=1.3, label=r"$\overline{D}_{\mathrm{fg}}$ (fg)"),
     ]
     ax_b_dice.legend(handles=d_leg, loc="upper right", frameon=True, facecolor=st.BG_WHITE,

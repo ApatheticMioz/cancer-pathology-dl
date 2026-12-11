@@ -36,10 +36,10 @@ def build(registry_path: Path | None = None) -> list[Path]:
     registry = st.load_final_registry(registry_path)
     runs = st.get_runs(registry)
 
-    fig = plt.figure(figsize=(10.3, 4.1))
+    fig = plt.figure(figsize=(10.6, 4.1))
     outer = gridspec.GridSpec(
         1, 2, figure=fig,
-        left=0.06, right=0.985, top=0.82, bottom=0.17,
+        left=0.105, right=0.985, top=0.82, bottom=0.17,
         wspace=0.25, width_ratios=[1.28, 0.95],
     )
     inner_a = gridspec.GridSpecFromSubplotSpec(1, 2, subplot_spec=outer[0, 0], wspace=0.08)
@@ -66,7 +66,7 @@ def build(registry_path: Path | None = None) -> list[Path]:
     ]
 
     for ax_p, enc, rspecs, etitle in [
-        (ax_a_mnv, "mobilenet_v2", res_specs, "MobileNetV2"),
+        (ax_a_mnv, "mobilenet_v2", res_specs, "MNV2"),
         (ax_a_vgg, "vgg16", res_specs_vgg, "VGG16"),
     ]:
         st.box_axes(ax_p, x_grid=True, y_grid=True)
@@ -87,7 +87,7 @@ def build(registry_path: Path | None = None) -> list[Path]:
         ax_p.set_xticks(isup_x)
         ax_p.set_xticklabels([f"{i}" for i in range(6)], fontsize=7.8)
         ax_p.set_ylim(0.22, 0.78)
-        ax_p.set_xlabel("ISUP Prostate Grade")
+        ax_p.set_xlabel("ISUP Grade")
         ax_p.set_title(etitle, fontsize=8.4, pad=20)
         ax_p.legend(loc="lower center", bbox_to_anchor=(0.5, 1.01), ncol=3,
                     frameon=False, fontsize=6.4, columnspacing=0.6, handlelength=1.4, handletextpad=0.25)
@@ -99,10 +99,10 @@ def build(registry_path: Path | None = None) -> list[Path]:
     # Panel (b): Horizontal Dumbbells (128 -> 512 px) for Macro-F1 & QWK
     # ------------------------------------------------------------------
     row_specs = [
-        ("Karol. (MNV2)", "karolinska", "mobilenet_v2", st.TAB10[0]),
-        ("Karol. (VGG16)", "karolinska", "vgg16", st.TAB10[1]),
-        ("Radb. (MNV2)", "radboud", "mobilenet_v2", st.TAB10[0]),
-        ("Radb. (VGG16)", "radboud", "vgg16", st.TAB10[1]),
+        ("Karolinska (MNV2)", "karolinska", "mobilenet_v2", st.TAB10[0]),
+        ("Karolinska (VGG16)", "karolinska", "vgg16", st.TAB10[1]),
+        ("Radboud (MNV2)", "radboud", "mobilenet_v2", st.TAB10[0]),
+        ("Radboud (VGG16)", "radboud", "vgg16", st.TAB10[1]),
     ]
     ys = np.arange(len(row_specs) - 1, -1, -1, dtype=float)
 

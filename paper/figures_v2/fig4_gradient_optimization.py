@@ -36,8 +36,8 @@ else:
 def _select_block_c(registry: dict[str, Any]) -> dict[str, list[tuple[str, str, dict[str, Any], str]]]:
     methods = [
         ("Static 5:1", "static", st.NULL_GRAY),
-        ("GN-Param", "gradnorm_param", st.TAB10[1]),
-        ("GN-Canon", "gradnorm_canon", st.TAB10[4]),
+        ("GradNorm (Param.)", "gradnorm_param", st.TAB10[1]),
+        ("GradNorm (Canon.)", "gradnorm_canon", st.TAB10[4]),
         ("PCGrad", "pcgrad", st.TAB10[0]),
     ]
     out: dict[str, list[tuple[str, str, dict[str, Any], str]]] = {}
@@ -153,13 +153,19 @@ def build(registry_path: Path | None = None) -> list[Path]:
     ax_b.text(1.0, 1.02, "Equal weight (1:1)", fontsize=6.0, color="#444444", va="bottom", ha="left")
     for ds_key, ls, ds_tag in [("panda", "-", "PANDA"), ("tcga", "--", "TCGA")]:
         for mlabel, rid, _, mcol in block_c.get(ds_key, []):
-            if "GN-" not in mlabel:
+            if "GradNorm" not in mlabel:
                 continue
             eps, ws_m, ws_s, _, _ = st.load_grad_weights(rid)
             if eps.size == 0:
                 continue
+            # Legend weight matches paper/macros_metrics.tex (\run...Wseg),
+            # which is emitted from the registry's final_w_seg field.
+            run_dict = st.get_runs(registry).get(rid, {})
+            final_ws = st.safe_float((run_dict.get("grad_log") or {}).get("final_w_seg"))
+            if not math.isfinite(final_ws):
+                final_ws = float(ws_m[-1])
             ax_b.plot(eps, ws_m, color=mcol, linestyle=ls, linewidth=1.4,
-                      label=f"{ds_tag} {mlabel} (final $w_{{\\mathrm{{seg}}}}={ws_m[-1]:.2f}$)", zorder=3)
+                      label=f"{ds_tag} {mlabel} (final $w_{{\\mathrm{{seg}}}}={final_ws:.2f}$)", zorder=3)
             ax_b.fill_between(eps, ws_m - ws_s, ws_m + ws_s, color=mcol, alpha=0.14, zorder=2)
 
     ax_b.set_ylim(0.65, 1.95)

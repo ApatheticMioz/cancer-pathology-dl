@@ -40,12 +40,12 @@ else:
 def _siim_summary(registry: dict[str, Any]) -> tuple[list[tuple[str, float, float, float]], float]:
     """Return ([(label, dice_all1_pct, dice_pos_pct, norm_ratio)], rho_pct) for SIIM VGG16."""
     specs = [
-        ("Pixel-BCE", ["siim_vgg16_joint", "siim_vgg16"],
+        ("Pixel BCE", ["siim_vgg16_joint", "siim_vgg16"],
          dict(dataset="siim", encoder="vgg16", task_mode="joint", seg_loss="default",
               grad_method="static", no_skip_connections=False, no_macenko=False)),
         ("BCE+Dice", ["siim_vgg16_bce_dice"],
          dict(dataset="siim", encoder="vgg16", seg_loss="bce_dice")),
-        ("Focal-Tv", ["siim_vgg16_focal_tversky"],
+        ("Focal-Tversky", ["siim_vgg16_focal_tversky"],
          dict(dataset="siim", encoder="vgg16", seg_loss="focal_tversky")),
     ]
     rows = []
@@ -69,11 +69,11 @@ def _siim_summary(registry: dict[str, Any]) -> tuple[list[tuple[str, float, floa
 def _headline_forest_rows(registry: dict[str, Any]) -> list[tuple[str, float, float, float, str]]:
     """Return [(label, delta_pp, ci_lo, ci_hi, color)] for headline Block A/B/C/E findings."""
     specs = [
-        ("Blk B: SIIM BCE+Dice", "siim_vgg16_bce_dice", st.TAB10[2], False),
-        ("Blk C: TCGA GN-Param", "tcga_vgg16_gradnorm_param", st.TAB10[0], False),
-        ("Blk E: PANDA No-Skip", "panda_mobilenet_v2_noskip", st.TAB10[1], False),
-        ("Blk E: PanNuke Macenko", "pannuke_mobilenet_v2_macenko", st.TAB10[3], False),
-        ("Blk A: SIIM MTL (V16)", "siim_vgg16_seg_only", st.TAB10[3], True),
+        ("SIIM BCE+Dice", "siim_vgg16_bce_dice", st.TAB10[2], False),
+        ("TCGA GradNorm (Param.)", "tcga_vgg16_gradnorm_param", st.TAB10[0], False),
+        ("PANDA No-Skip", "panda_mobilenet_v2_noskip", st.TAB10[1], False),
+        ("PanNuke Macenko", "pannuke_mobilenet_v2_macenko", st.TAB10[3], False),
+        ("SIIM Seg-Only", "siim_vgg16_seg_only", st.TAB10[3], True),
     ]
     rows = []
     for lbl, rid, col, invert in specs:
@@ -188,13 +188,13 @@ def build(
         ax_a2.set_xlabel(r"Encoder Gradient Ratio $\|\mathbf{g}_{\mathrm{cls}}\|/\|\mathbf{g}_{\mathrm{seg}}\|$ (log)", fontsize=7.4)
 
         leg_a = [
-            Line2D([0], [0], color=st.TAB10[3], marker="o", ls="none", markersize=5.0, label=r"True $\overline{D}_+$ (pos)"),
-            Line2D([0], [0], color=st.TAB10[0], marker="s", ls="none", markersize=4.8, label=r"Naive $\overline{D}_1$ (all)"),
+            Line2D([0], [0], color=st.TAB10[3], marker="o", ls="none", markersize=5.0, label=r"True $\overline{D}_{\mathrm{pos}}$"),
+            Line2D([0], [0], color=st.TAB10[0], marker="s", ls="none", markersize=4.8, label=r"Naive $\overline{D}_{1}$ (all)"),
         ]
         ax_a1.legend(handles=leg_a, loc="lower center", bbox_to_anchor=(0.5, 1.01),
                      ncol=2, frameon=False, fontsize=6.7, columnspacing=0.8, handletextpad=0.3)
 
-    ax_a1.set_title("(a) Empty-Mask Illusion & Gradient Cause", fontsize=8.8, pad=22)
+    ax_a1.set_title("(a) Empty-Mask Illusion & Gradient Cause (SIIM-ACR, VGG16)", fontsize=8.8, pad=22)
 
     # ------------------------------------------------------------------
     # Panel (b): Headline Paired Forest (top) + PANDA Scaling Slope (bottom)
@@ -216,16 +216,12 @@ def build(
             else:
                 ax_b1.text(lo - 1.1, yc, f"{d:+.1f} pp", ha="right", va="center", fontsize=6.5, color=col)
         ax_b1.set_yticks(yb)
-        short_lbls = [
-            r[0].replace("Blk B: ", "B: ").replace("Blk C: ", "C: ").replace("Blk E: ", "E: ").replace("Blk A: ", "A: ")
-            for r in frows
-        ]
-        ax_b1.set_yticklabels(short_lbls, fontsize=6.8)
+        ax_b1.set_yticklabels([r[0] for r in frows], fontsize=6.8)
         ax_b1.set_xlim(-28.0, 44.0)
         ax_b1.set_ylim(-0.6, len(frows) - 0.4)
         ax_b1.set_xlabel(r"Paired $\Delta \overline{D}_{\mathrm{fg/pos}}$ vs. Control (pp)", fontsize=7.4)
 
-    ax_b1.set_title("(b) Controlled Findings (Blocks A–E)", fontsize=8.8, pad=22)
+    ax_b1.set_title("(b) Controlled Findings", fontsize=8.8, pad=22)
 
     st.box_axes(ax_b2, x_grid=True, y_grid=True)
     qpairs = _panda_qwk_pair(registry)
@@ -270,9 +266,10 @@ def build(
     ax_c.add_patch(outer_c)
 
     pillars = [
-        ("1. Zero-Leakage Splits", "5-fold GroupKFold + 90/10 val", st.STAGE_COLORS["input"]),
-        ("2. Disaggregated Dice", r"$\overline{D}_1 = \rho q_{\mathrm{empty}} + (1-\rho)\overline{D}_+$", st.STAGE_COLORS["arch"]),
-        ("3. Shared-Enc Probes", r"$\cos(\mathbf{g}_c,\mathbf{g}_s)$ & $\|\mathbf{g}_c\|/\|\mathbf{g}_s\|$", st.STAGE_COLORS["protocol"]),
+        ("1. Leakage-Audited Splits", "5-fold CV; cohort-aware grouping", st.STAGE_COLORS["input"]),
+        ("2. Disaggregated Dice", r"$\overline{D}_{1} = \rho q_{\mathrm{empty}} + (1-\rho)\overline{D}_{\mathrm{pos}}$", st.STAGE_COLORS["arch"]),
+        ("3. Shared-Enc Probes", r"$\cos(\mathbf{g}_{\mathrm{cls}},\mathbf{g}_{\mathrm{seg}})$ & "
+         r"$\|\mathbf{g}_{\mathrm{cls}}\|/\|\mathbf{g}_{\mathrm{seg}}\|$", st.STAGE_COLORS["protocol"]),
         ("4. Paired Inference", "10k boot + McNemar / Wilcoxon", st.STAGE_COLORS["blocks"]),
     ]
     y_boxes = [0.765, 0.525, 0.285, 0.045]

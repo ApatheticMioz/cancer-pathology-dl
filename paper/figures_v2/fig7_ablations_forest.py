@@ -35,9 +35,9 @@ _BLOCK_E_ORDER = [
     ("Macenko", "pannuke_mobilenet_v2_macenko", "Macenko (PanNuke, MNV2)"),
     ("Skip", "tcga_mobilenet_v2_noskip", "No-Skip (TCGA, MNV2)"),
     ("Skip", "panda_mobilenet_v2_noskip", "No-Skip (PANDA, MNV2)"),
-    ("Ratio", "panda_vgg16_lambda_10_1", r"Ratio $\lambda=10:1$ (PANDA, V16)"),
-    ("Ratio", "panda_vgg16_lambda_1_1", r"Ratio $\lambda=1:1$ (PANDA, V16)"),
-    ("Ratio", "panda_vgg16_lambda_1_10", r"Ratio $\lambda=1:10$ (PANDA, V16)"),
+    ("Ratio", "panda_vgg16_lambda_10_1", r"Ratio $\lambda=10:1$ (PANDA, VGG16)"),
+    ("Ratio", "panda_vgg16_lambda_1_1", r"Ratio $\lambda=1:1$ (PANDA, VGG16)"),
+    ("Ratio", "panda_vgg16_lambda_1_10", r"Ratio $\lambda=1:10$ (PANDA, VGG16)"),
 ]
 
 
