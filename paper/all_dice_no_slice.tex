@@ -1,6 +1,5 @@
-\documentclass[preprint,12pt,nopreprintline]{elsarticle}
+\documentclass[final,5p,times,twocolumn,nopreprintline]{elsarticle}
 
-\usepackage[margin=0.92in]{geometry}
 \usepackage{amsmath,amssymb,amsfonts}
 \usepackage{graphicx}
 \usepackage{booktabs}
@@ -10,9 +9,13 @@
 \usepackage{xurl}
 \usepackage[hidelinks]{hyperref}
 \urlstyle{same}
-\usepackage{lmodern}
 \usepackage{microtype}
-\usepackage{lineno}
+\usepackage{balance}
+\usepackage{placeins}
+\usepackage{etoolbox}
+\AtBeginEnvironment{thebibliography}{\fontsize{7.3}{8.2}\selectfont\setlength{\itemsep}{0.3pt plus 0.1pt}\setlength{\parskip}{0pt}}
+\def\bibfont{\fontsize{7.3}{8.2}\selectfont}
+\setlength{\bibsep}{0.3pt plus 0.1pt}
 
 \input{macros_metrics}
 
@@ -28,12 +31,19 @@
   {\normalfont\bfseries}}
 \makeatother
 
-\setlength{\textfloatsep}{9pt plus 2pt minus 2pt}
-\setlength{\floatsep}{8pt plus 2pt minus 2pt}
-\renewcommand{\topfraction}{0.85}
-\renewcommand{\bottomfraction}{0.75}
-\renewcommand{\textfraction}{0.12}
-\renewcommand{\floatpagefraction}{0.75}
+\setcounter{topnumber}{3}
+\setcounter{totalnumber}{5}
+\setcounter{dbltopnumber}{2}
+\renewcommand{\topfraction}{0.95}
+\renewcommand{\bottomfraction}{0.85}
+\renewcommand{\textfraction}{0.05}
+\renewcommand{\floatpagefraction}{0.85}
+\renewcommand{\dbltopfraction}{0.95}
+\renewcommand{\dblfloatpagefraction}{0.85}
+\setlength{\emergencystretch}{1.5em}
+\setlength{\textfloatsep}{7pt plus 2pt minus 2pt}
+\setlength{\dbltextfloatsep}{8pt plus 2pt minus 2pt}
+\setlength{\floatsep}{6pt plus 2pt minus 2pt}
 
 \journal{Artificial Intelligence in Medicine}
 
@@ -80,16 +90,16 @@ The third and fourth failure modes appear in multi-center computational patholog
 
 To isolate these four failure modes under uniform experimental controls, we conduct a leakage-audited factorial audit spanning \nConfigs{} configurations across five controlled studies (Sections~\ref{sec:res_transfer}--\ref{sec:res_ablations}) under five-fold nested cross-validation (\nFoldsTotal{} trained models over \totalImagesN{} public clinical images; Figure~\ref{fig:arch}). The benchmark covers four public datasets spanning brain magnetic resonance imaging (TCGA-LGG \cite{buda2019lgg}), chest radiography (SIIM-ACR Pneumothorax \cite{siim2019pneumothorax}), prostate biopsy histopathology (PANDA \cite{bulten2022artificial}), and pan-cancer nuclei histopathology (PanNuke \cite{gamper2020pannuke}). Inner-validation model selection is strictly separated from untouched outer-test evaluation across all \nPairedTests{} paired control comparisons, as detailed in Section~\ref{sec:protocol}.
 
-\paragraph{Contributions} This study makes four contributions aligned with the five experimental studies in Section~\ref{sec:results} and the six reporting guidelines in Section~\ref{sec:discussion}. First, we derive the exact convex decomposition governing empty-credit Dice aggregation, proving its negative-fraction floor and absent-channel inflation in multi-center masks (Sections~\ref{sec:dice_theory} and~\ref{sec:res_empty}). Second, through full-encoder gradient probing across four modalities, we quantify single-task versus multi-task transfer, trace pneumothorax segmentation collapse to pixel-wise BCE gradient dominance, and show that batch-reduced overlap losses resolve collapse more effectively than dynamic task-weighting refinements (Sections~\ref{sec:res_transfer}--\ref{sec:res_gradopt}). Third, in computational pathology, we separate spatial resolution bottlenecks from institutional label-schema inflation and evaluate lateral skip connections and Macenko stain normalization alongside a native-resolution spectral texture audit over $\macPairsN{}$ image pairs (Sections~\ref{sec:res_panda}--\ref{sec:res_ablations}). Fourth, we synthesize six disaggregated benchmarking and reporting guidelines aligned with community validation standards \cite{reinke2024metrics,maier2024metrics,moassefi2024checklist,maleki2024ridge} and release the audited codebase and checksummed result registry \cite{ali2026cancerpathologydl} (Section~\ref{sec:guidelines}).
+This study makes four contributions aligned with the five experimental studies in Section~\ref{sec:results} and the six reporting guidelines in Section~\ref{sec:discussion}. First, we derive the exact convex decomposition governing empty-credit Dice aggregation, proving its negative-fraction floor and absent-channel inflation in multi-center masks (Sections~\ref{sec:dice_theory} and~\ref{sec:res_empty}). Second, through full-encoder gradient probing across four modalities, we quantify single-task versus multi-task transfer, trace pneumothorax segmentation collapse to pixel-wise BCE gradient dominance, and show that batch-reduced overlap losses resolve collapse more effectively than dynamic task-weighting refinements (Sections~\ref{sec:res_transfer}--\ref{sec:res_gradopt}). Third, in computational pathology, we separate spatial resolution bottlenecks from institutional label-schema inflation and evaluate lateral skip connections and Macenko stain normalization alongside a native-resolution spectral texture audit over $\macPairsN{}$ image pairs (Sections~\ref{sec:res_panda}--\ref{sec:res_ablations}). Fourth, we synthesize six disaggregated benchmarking and reporting guidelines aligned with community validation standards \cite{reinke2024metrics,maier2024metrics,moassefi2024checklist,maleki2024ridge} and release the audited codebase and checksummed result registry \cite{ali2026cancerpathologydl} (Section~\ref{sec:guidelines}).
 
 The remainder of this paper is organized as follows. Section~\ref{sec:related} reviews related work on medical MTL, evaluation pitfalls, region-based losses, gradient optimization, and stain normalization. Section~\ref{sec:methods} formalizes the dual-task architecture, empty-mask metric theory, cohorts, experimental matrix, and statistical inference protocol. Section~\ref{sec:results} presents the empirical and qualitative findings across all five studies. Section~\ref{sec:discussion} interprets clinical implications, presents the six reporting guidelines, and details study limitations, and Section~\ref{sec:conclusion} concludes the paper.
 
-\begin{figure}[!t]
+\begin{figure*}[!t]
 \centering
 \includegraphics[width=\textwidth]{figures_v2/out/fig1_architecture_protocol.pdf}
 \caption{Overview of the modular hard parameter-sharing architecture, leakage-audited nested cross-validation protocol, and five-study factorial matrix (\nConfigs{} configurations $\times$ 5 folds = \nFoldsTotal{} trained models). (a)~Cohort input and splitting: four public clinical cohorts evaluated under cohort-aware five-fold nested cross-validation. (b)~Shared encoder, dual heads, and skip gate: pretrained MobileNetV2 (MNV2, $\mnvParamsM{}\mathrm{M}$ parameters) or VGG16 ($\vggParamsM{}\mathrm{M}$ parameters) encoder feeding a global average pooling and multilayer perceptron (GAP+MLP) classification head and a U-Net decoder with toggleable lateral skip connections ($\alpha_{\mathrm{skip}} \in \{0,1\}$). (c)~Protocol and probe engine: shared-encoder gradient probing (cosine similarity and norm ratio), static/GradNorm/PCGrad routing, 90/10 inner-validation/outer-test isolation, and bfloat16 forward precision with FP32 loss and gradient accumulation. (d)~Five controlled studies and statistical audit: disaggregated overlap metrics ($\overline{D}_{\mathrm{pos}}, \overline{D}_1$), \nBootResamples{}-resample cluster bootstrapping, and paired McNemar and Wilcoxon tests.}
 \label{fig:arch}
-\end{figure}
+\end{figure*}
 
 % ============================================================================
 \section{Related Work}
@@ -102,13 +112,13 @@ Sharing representations across related prediction objectives can improve data ef
 
 Recent work illustrates both the appeal and the evaluation sensitivity of medical MTL. Rhanoui et al.~\cite{rhanoui2025multitask} evaluated lightweight VGG16- and MobileNetV2-backed U-Net architectures on compact subsets (comprising slightly more than $1{,}200$ images) drawn from four public benchmarks spanning brain MRI, ISIC dermoscopy \cite{codella2019isic}, prostate histology, and pneumothorax radiography, reporting high classification accuracy ($86\%$--$90\%$) and segmentation overlap ($95\%$--$99\%$) relative to single-task models. Al Hassan et al.~\cite{imcet2026leakagesafe} noted that near-saturated brain-tumor MTL benchmarks often overlook data leakage and task coupling, reporting $94.2\%$ internal and $99.1\%$ external accuracy ($0.866$ mean Dice) after isolating splits and decoupling inference heads. Kang et al.~\cite{kang2026gradnorm} combined Attention-UNet with GradNorm for chronic wound tissue analysis and observed synchronized convergence across related segmentation tasks, while Phitidis et al.~\cite{phitidis2026partiallabel} showed in fluid-attenuated inversion recovery (FLAIR) MRI that annotation-policy differences across contributing sites strongly affect reported overlap metrics. Because cohorts, image resolutions, label granularities, and split protocols vary substantially across studies, direct numerical comparisons are unreliable unless protocol correspondences are stated explicitly (Table~\ref{tab:protocol_corr}). Rather than replicating a single compact benchmark, we conduct a full-cohort, multi-center factorial audit across \totalImagesN{} images to isolate how metric definitions, loss choice, spatial resolution, and gradient optimization behave in hard parameter-sharing networks.
 
-\begin{table}[!t]
+\begin{table*}[!t]
 \centering
 \caption{Protocol correspondence between representative medical multi-task studies and the present factorial audit. Abbreviations: ISUP, International Society of Urological Pathology; QWK, quadratic weighted kappa; CI, confidence interval. Differences in cohort scale, task formulation, spatial resolution, split grouping, and metric aggregation explain why headline metrics are not directly interchangeable across protocols.}
 \label{tab:protocol_corr}
-\scriptsize
-\setlength{\tabcolsep}{3.5pt}
-\begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.2cm}|>{\raggedright\arraybackslash}p{2.7cm}>{\raggedright\arraybackslash}p{2.5cm}>{\raggedright\arraybackslash}p{2.4cm}>{\raggedright\arraybackslash}p{2.5cm}|>{\raggedright\arraybackslash}p{2.9cm}@{}}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.5cm}>{\raggedright\arraybackslash}p{3.0cm}>{\raggedright\arraybackslash}p{2.9cm}>{\raggedright\arraybackslash}p{2.7cm}>{\raggedright\arraybackslash}p{2.8cm}>{\raggedright\arraybackslash}p{3.0cm}@{}}
 \toprule
 \textbf{Study / Benchmark} & \textbf{Cohorts \& Scale} & \textbf{Task Definition} & \textbf{Backbones \& Resolution} & \textbf{Validation Split} & \textbf{Metric Convention} \\
 \midrule
@@ -120,7 +130,7 @@ Bulten et al.~\cite{bulten2022artificial} (PANDA) & 10{,}616 prostate biopsies +
 Present Audit & 4 full cohorts: \totalImagesN{} imgs (\nFoldsTotal{} folds) & Joint, Cls-Only, Seg-Only; Studies 1--5 & MNV2 (\mnvParamsM{}M), VGG16 (\vggParamsM{}M); 128--512~px & Nested 5-fold CV (grouped where available; 10\% inner val) & Disaggregated $\overline{\mathrm{Dice}}_{\mathrm{pos/fg}}$, $q_{\mathrm{empty}}$, $\overline{\mathrm{Dice}}_{\mathrm{empty1}}$, Acc, F1, QWK + CIs \\
 \bottomrule
 \end{tabular}
-\end{table}
+\end{table*}
 
 \subsection{Metric Pitfalls, Data Leakage, and Reproducibility Frameworks}
 
@@ -209,13 +219,13 @@ We evaluate four publicly available clinical datasets spanning brain MRI, chest 
 
 \paragraph{PanNuke pan-cancer histopathology \cite{gamper2020pannuke}} Multi-organ H\&E patches span 19 tissue classes and six nuclei segmentation channels (five foreground cell types: neoplastic, inflammatory, connective, dead, and epithelial, plus background). Because the distributed patch mirror omits parent WSI identifiers, the three patch partitions are pooled and stratified at the patch level across five folds; this boundary is disclosed in Table~\ref{tab:cohorts} and Section~\ref{sec:limitations}.
 
-\begin{table}[!t]
+\begin{table*}[!t]
 \centering
 \caption{Summary of the four public clinical cohorts evaluated in this study ($N = \totalImagesN{}$ images total). Abbreviations: FLAIR, fluid-attenuated inversion recovery; H\&E, hematoxylin and eosin; WSI, whole-slide image. Notes: $^{\S}$Public Kaggle SIIM-ACR metadata assigns one anonymized patient identifier per image; repeat patient visits cannot be excluded beyond released headers. $^{\ddagger}$Public PANDA metadata provides biopsy identifiers without patient identifiers; multiple biopsies from one patient cannot be grouped. $^{\dagger}$PanNuke splits are stratified at the patch level because parent slide identifiers are absent from the distributed mirror; neighboring patches from the same WSI may cross folds.}
 \label{tab:cohorts}
-\scriptsize
-\setlength{\tabcolsep}{3.0pt}
-\begin{tabular}{@{}llllcccc>{\raggedright\arraybackslash}p{3.0cm}@{}}
+\footnotesize
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{@{}llllcccc>{\raggedright\arraybackslash}p{4.1cm}@{}}
 \toprule
 \textbf{Cohort} & \textbf{Modality} & \textbf{$N$} & \textbf{Grouping / Split} & \textbf{$K$} & \textbf{$M$} & \textbf{Input} & \textbf{$\rho$ (\%)} & \textbf{Key Protocol Property} \\
 \midrule
@@ -225,20 +235,20 @@ PANDA \cite{bulten2022artificial} & Prostate H\&E & \pandaN{} & Biopsy$^\ddagger
 PanNuke \cite{gamper2020pannuke} & Pan-cancer H\&E & \pannukeN{} & Patch-level$^\dagger$ & 19 & 6 (fg 0--4) & $256^2$ & \pannukeRho{} & Disclosed patch-level split \\
 \bottomrule
 \end{tabular}
-\end{table}
+\end{table*}
 
 \subsection{Experimental Matrix, Training Protocol, and Statistical Inference}
 \label{sec:protocol}
 
 Our factorial design organizes \nConfigs{} configurations into five controlled studies (Table~\ref{tab:matrix}), each evaluated over five outer folds (\nFoldsTotal{} trained models). Within each outer training fold ($80\%$ of the cohort), $10\%$ is held out as an isolated inner validation set ($72\%$ inner train, $8\%$ inner validation, $20\%$ untouched outer test), preserving patient grouping on TCGA-LGG. All models train for up to 40 epochs with Adam ($\mathrm{lr}=10^{-4}$) and gradient-norm clipping. Forward passes use bfloat16 automatic mixed precision without dynamic gradient scaling \cite{pytorchamp}, while loss and gradient accumulation stay in FP32 to avoid scaler interactions with PCGrad and GradNorm. Runs use deterministic seeds (seed~42) and early stopping (patience~8 epochs) monitored on inner-validation metrics. Effective batch size is fixed at 32 across resolutions ($32 \times 1$ at $128$--$256$~px; $16 \times 2$ gradient accumulation at $512$~px).
 
-\begin{table}[!t]
+\begin{table*}[!t]
 \centering
 \caption{Controlled experimental matrix across five studies (\nConfigs{} configurations $\times$ 5 folds = \nFoldsTotal{} trained models; \nPairedTests{} paired control comparisons).}
 \label{tab:matrix}
-\scriptsize
-\setlength{\tabcolsep}{3.5pt}
-\begin{tabular}{@{}c|>{\raggedright\arraybackslash}p{2.3cm}>{\raggedright\arraybackslash}p{4.3cm}>{\raggedright\arraybackslash}p{3.9cm}|cc@{}}
+\footnotesize
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{2.9cm}>{\raggedright\arraybackslash}p{5.5cm}>{\raggedright\arraybackslash}p{4.8cm}cc@{}}
 \toprule
 \textbf{Study} & \textbf{Focus} & \textbf{Configurations Tested} & \textbf{Declared Control Arm} & \textbf{Configs} & \textbf{Folds} \\
 \midrule
@@ -251,7 +261,7 @@ Our factorial design organizes \nConfigs{} configurations into five controlled s
 \textbf{Total} & \textbf{Unified inner/outer audit} & \textbf{All 5 studies under identical codebase \& splits} & \textbf{\nPairedTests{} paired arm-vs-control tests} & \textbf{\nConfigs{}} & \textbf{\nFoldsTotal{}} \\
 \bottomrule
 \end{tabular}
-\end{table}
+\end{table*}
 
 Outer-test predictions are pooled across all five folds into a SHA-256-verified JSON result registry using scikit-learn \cite{pedregosa2011sklearn}. Point estimates and 95\% confidence intervals (CIs) are computed with $\nBootResamples{}$ cluster-level bootstrap resamples \cite{efron1979bootstrap}, resampling patients on TCGA-LGG and independent cases on SIIM-ACR, PANDA, and PanNuke. Ordinal PANDA grading is additionally evaluated with quadratic weighted kappa (QWK) \cite{cohen1968weighted} and macro-averaged F1. Each of the \nPairedTests{} controlled comparisons is evaluated on identical outer-test samples via paired bootstrap $\Delta$ CIs, exact two-sided McNemar mid-$p$ tests on classification correctness \cite{mcnemar1947note}, and two-sided paired Wilcoxon signed-rank tests on per-sample segmentation Dice \cite{wilcoxon1945individual}.
 
@@ -270,17 +280,17 @@ We report findings across the five controlled studies summarized in Table~\ref{t
 
 Table~\ref{tab:blockA} and Figure~\ref{fig:mtl_transfer} summarize the 24 single-task and multi-task configurations across all four cohorts and both backbones. Rather than producing uniform synergy, hard parameter sharing introduces a consistent modality-dependent asymmetry between classification and segmentation.
 
-\paragraph{Auxiliary segmentation improves classification on dense-mask cohorts} On datasets with dense or balanced spatial masks (TCGA-LGG, PanNuke, and PANDA MNV2), joint Pixel BCE training consistently improves diagnostic accuracy over Cls-Only (Figure~\ref{fig:mtl_transfer}(a)). The benefit is largest on TCGA-LGG, where auxiliary tumor segmentation raises accuracy by $\pairTcgaMnvClsDeltaAccAbs{}$~pp on MNV2 and $\pairTcgaVggClsDeltaAccAbs{}$~pp on VGG16 (Table~\ref{tab:blockA}), indicating that pixel-level tumor localization regularizes the shared encoder against slice-level overfitting. On PanNuke, joint training achieves macro-F1 scores of $\runPannukeMnvJointFone{}\%$ on MNV2 and $\runPannukeVggJointFone{}\%$ on VGG16 across the 19 organ classes (per-class range $\organPannukeMnvJointMin{}$--$\organPannukeMnvJointMax{}$ on MNV2). On negative-dominant SIIM-ACR radiographs, by contrast, pixel-wise BCE supervision yields no statistically significant classification gain for either backbone.
+On datasets with dense or balanced spatial masks (TCGA-LGG, PanNuke, and PANDA MNV2), joint Pixel BCE training consistently improves diagnostic accuracy over Cls-Only (Figure~\ref{fig:mtl_transfer}(a)). The benefit is largest on TCGA-LGG, where auxiliary tumor segmentation raises accuracy by $\pairTcgaMnvClsDeltaAccAbs{}$~pp on MNV2 and $\pairTcgaVggClsDeltaAccAbs{}$~pp on VGG16 (Table~\ref{tab:blockA}), indicating that pixel-level tumor localization regularizes the shared encoder against slice-level overfitting. On PanNuke, joint training achieves macro-F1 scores of $\runPannukeMnvJointFone{}\%$ on MNV2 and $\runPannukeVggJointFone{}\%$ on VGG16 across the 19 organ classes (per-class range $\organPannukeMnvJointMin{}$--$\organPannukeMnvJointMax{}$ on MNV2). On negative-dominant SIIM-ACR radiographs, by contrast, pixel-wise BCE supervision yields no statistically significant classification gain for either backbone.
 
-\paragraph{Segmentation incurs a systematic multi-task tax} Across nearly every cohort, dedicated Seg-Only models outperform joint Pixel BCE models in foreground Dice (Figure~\ref{fig:mtl_transfer}(b)). The penalty stays small on dense histopathology masks ($\pairPandaMnvSegDeltaDice{}$ to $\pairPannukeVggSegDeltaDice{}$~pp) and widens on TCGA-LGG ($\pairTcgaMnvSegDeltaDice{}$~pp on MNV2). On SIIM-ACR, removing classification competition lifts positive-case Dice from $\runSiimMnvJointDiceFg{}\%$ to $\runSiimMnvSegDiceFg{}\%$ on MNV2 and from $\runSiimVggJointDiceFg{}\%$ to $\runSiimVggSegDiceFg{}\%$ on VGG16 ($p \le \pairSiimVggSegPdice{}$). Fold-level distributions in Figure~\ref{fig:mtl_transfer}(b) explain this gap: whereas dense-mask cohorts remain tightly clustered across folds, SIIM-ACR joint performance splits bimodally because multiple folds collapse to empty foreground predictions.
+Segmentation exhibits the opposite pattern, incurring a systematic multi-task tax across nearly every cohort where dedicated Seg-Only models outperform joint Pixel BCE models in foreground Dice (Figure~\ref{fig:mtl_transfer}(b)). The penalty stays small on dense histopathology masks ($\pairPandaMnvSegDeltaDice{}$ to $\pairPannukeVggSegDeltaDice{}$~pp) and widens on TCGA-LGG ($\pairTcgaMnvSegDeltaDice{}$~pp on MNV2). On SIIM-ACR, removing classification competition lifts positive-case Dice from $\runSiimMnvJointDiceFg{}\%$ to $\runSiimMnvSegDiceFg{}\%$ on MNV2 and from $\runSiimVggJointDiceFg{}\%$ to $\runSiimVggSegDiceFg{}\%$ on VGG16 ($p \le \pairSiimVggSegPdice{}$). Fold-level distributions in Figure~\ref{fig:mtl_transfer}(b) explain this gap: whereas dense-mask cohorts remain tightly clustered across folds, SIIM-ACR joint performance splits bimodally because multiple folds collapse to empty foreground predictions.
 
-\begin{table}[!t]
+\begin{table*}[!t]
 \centering
 \caption{Study~1 core multi-task (Pixel BCE) versus single-task (Cls-Only, Seg-Only) outer-test results across four cohorts and two backbones (24 configurations, 120 folds). Note: Point estimates report pooled outer-test scores with [95\% cluster-bootstrap CIs] stacked below; paired $\Delta$ values denote arm minus matched Pixel BCE control (McNemar mid-$p$ for accuracy; Wilcoxon $p$ for $\overline{\mathrm{Dice}}_{\mathrm{pos/fg}}$; $^{*}p<0.05$, $^{**}p<10^{-3}$, NS = not significant). Control $\cos$ and conflict rate (conf) are measured at the best validation epoch. On PANDA, $q_{\mathrm{empty}}=\runPandaMnvJointQempty{}\%$ reflects only four masks having empty foreground.}
 \label{tab:blockA}
 \scriptsize
-\setlength{\tabcolsep}{1.0pt}
-\begin{tabular}{@{}lll|ccc|ccc|c@{}}
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}lllccccccc@{}}
 \toprule
 \textbf{Cohort} & \textbf{Enc.} & \textbf{Mode} & \textbf{Acc \%} & \textbf{F1 \%} & \textbf{QWK} & \textbf{$\overline{\mathrm{Dice}}_{\mathrm{pos/fg}}$ \%} & \textbf{$q_{\mathrm{empty}}$ \%} & \textbf{$\overline{\mathrm{Dice}}_{\mathrm{empty1}}$ \%} & \textbf{$\Delta$ vs.\ Pixel BCE (Acc / Dice)} \\
 \midrule
@@ -317,14 +327,14 @@ Table~\ref{tab:blockA} and Figure~\ref{fig:mtl_transfer} summarize the 24 single
  & & Seg-Only & \cellci{\runPannukeVggSegAcc}{\runPannukeVggSegAccCiLo}{\runPannukeVggSegAccCiHi} & \runPannukeVggSegFone & \runPannukeVggSegQwk & \cellci{\runPannukeVggSegDiceFg}{\runPannukeVggSegDiceFgCiLo}{\runPannukeVggSegDiceFgCiHi} & \runPannukeVggSegQempty & \runPannukeVggSegDiceEone & \pairPannukeVggSegDeltaAcc\pairPannukeVggSegStarAcc / \pairPannukeVggSegDeltaDice\pairPannukeVggSegStarDice (\pairPannukeVggSegPdiceC) \\
 \bottomrule
 \end{tabular}
-\end{table}
+\end{table*}
 
-\begin{figure}[!t]
+\begin{figure*}[!t]
 \centering
 \includegraphics[width=\textwidth]{figures_v2/out/fig3_mtl_transfer.pdf}
 \caption{Study~1 multi-task transfer asymmetry and fold-level foreground stability across all four clinical cohorts. (a)~Two-row stacked paired transfer deltas $\Delta_{\mathrm{MTL}}$ separating classification accuracy (Pixel BCE minus Cls-Only, top) from disaggregated foreground Dice ($\overline{D}_{\mathrm{fg/pos}}$, Pixel BCE minus Seg-Only, bottom) with 95\% bootstrap CIs. (b)~Five-fold outer-test foreground Dice distributions (boxes denote median and interquartile range; beeswarm dots denote outer folds; gray hairlines connect paired folds), exposing the $2/5$ (VGG16) and $4/5$ (MNV2) SIIM-ACR fold collapse under Pixel BCE.}
 \label{fig:mtl_transfer}
-\end{figure}
+\end{figure*}
 
 \subsection{Empty-Mask Dice Degeneracy and Overlap-Loss Recovery on SIIM-ACR}
 \label{sec:res_empty}
@@ -337,84 +347,84 @@ Batch-reduced overlap supervision eliminates fold collapse completely ($0/5$ col
 
 Despite these $\pairSiimVggBceDiceDeltaDice{}$ to $\pairSiimMnvFtDeltaDice{}$~pp lesion-segmentation rescues, naive $\overline{\mathrm{Dice}}_{\mathrm{empty1}}$ stays flat under BCE+Dice and drops under Focal-Tversky ($\pairSiimMnvFtDeltaDeone{}$~pp on MNV2; $\pairSiimVggFtDeltaDeone{}$~pp on VGG16). Active lesion prediction reduces empty-slice specificity from $\sim 97\%$--$98\%$ to $\runSiimMnvFtQempty{}\%$--$\runSiimVggBceDiceQempty{}\%$, offsetting the positive-case gain as Equation~\eqref{eq:delta_compress} predicts.
 
-\begin{figure}[!t]
+\begin{figure*}[!t]
 \centering
 \includegraphics[width=\textwidth]{figures_v2/out/fig2_empty_mask_illusion.pdf}
 \caption{Empty-mask Dice degeneracy and gradient-balance restoration on SIIM-ACR ($\rho = \siimRho{}\%$, $N = \siimN{}$). (a)~Zoomed operating regime (top) above full Equation~\eqref{eq:convex_dice} iso-specificity curves (bottom): Pixel BCE runs sit near the $q_{\mathrm{empty}}=1.0$ floor, whereas BCE+Dice and Focal-Tversky shift rightward by \pairSiimVggBceDiceDeltaDice{}--\pairSiimMnvFtDeltaDice{}~pp in $\overline{D}_{\mathrm{pos}}$ while staying nearly flat vertically in $\overline{D}_1$. (b)~Horizontal Cleveland dumbbell ($\overline{D}_{\mathrm{pos}}$ vs.\ $\overline{D}_1$ relative to $\rho=\siimRho{}\%$) paired with aligned $q_{\mathrm{empty}}$ (95\% bootstrap CIs). (c)~Epoch-wise five-fold median ($\pm$ interquartile range, IQR, ribbon) gradient norm ratio $\|\mathbf{g}_{\mathrm{cls}}\|/\|\mathbf{g}_{\mathrm{seg}}\|$ (top, log scale) and cosine similarity (bottom), contrasting $\runSiimMnvJointBestRatioOne{}\times$--$\runSiimVggJointBestRatioOne{}\times$ imbalance under Pixel BCE against $\runSiimMnvFtBestRatio{}\times$--$\runSiimVggBceDiceBestRatio{}\times$ parity under batch overlap losses.}
 \label{fig:empty_dice}
-\end{figure}
+\end{figure*}
 
 \subsection{Dynamic Gradient Optimization Versus Static Loss Weighting}
 \label{sec:res_gradopt}
 
 Once both task losses are well-conditioned, gradient-aware optimizers provide smaller, regime-dependent refinements over Static $5{:}1$ weighting (Figure~\ref{fig:gradopt}). Across all 20 GradNorm folds on PANDA and TCGA-LGG, simplex projection and canonical renormalization prevent unbounded weight drift, maintaining $w_{\mathrm{seg}} + w_{\mathrm{cls}} = 2$ throughout training (Figure~\ref{fig:gradopt}(b)).
 
-\paragraph{PCGrad versus GradNorm across task-conflict regimes} On PANDA VGG16, shared gradients align well at the best validation epoch ($\cos = \runPandaVggJointBestCos{}$) after early training conflict (overall conflict rate $\runPandaVggJointAllConf{}$). In this low-conflict regime, PCGrad is the only optimizer to achieve simultaneous statistically significant paired gains over Static $5{:}1$: accuracy rises by $\pairPandaVggPcgradDeltaAcc{}$~pp ($p = \pairPandaVggPcgradPacc{}$; QWK $\runPandaVggPcgradQwk{}$) and foreground Dice rises by $\pairPandaVggPcgradDeltaDice{}$~pp ($p = \pairPandaVggPcgradPdice{}$). Final-epoch GradNorm weights diverge on PANDA ($w_{\mathrm{seg}} = \runPandaVggGnParamWseg{}$ under GradNorm (Param.) versus $\runPandaVggGnCanonWseg{}$ under GradNorm (Canon.)), and neither variant improves accuracy or foreground Dice. On TCGA-LGG, gradient conflict remains high at convergence ($\runTcgaVggGnParamBestConf{}$--$\runTcgaVggPcgradBestConf{}$; Figure~\ref{fig:gradopt}(c)). There, GradNorm (Param.) shifts greater weight to segmentation ($w_{\mathrm{seg}} = \runTcgaVggGnParamWseg{}$) and yields a significant $\pairTcgaVggGnParamDeltaDice{}$~pp gain in tumor $\overline{\mathrm{Dice}}_{\mathrm{pos}}$ ($p = \pairTcgaVggGnParamPdice{}$) with unchanged accuracy, while GradNorm (Canon.) and PCGrad trend upward without crossing statistical significance.
+Comparing PCGrad and GradNorm across cohorts highlights how task conflict governs optimizer behavior. On PANDA VGG16, shared gradients align well at the best validation epoch ($\cos = \runPandaVggJointBestCos{}$) after early training conflict (overall conflict rate $\runPandaVggJointAllConf{}$). In this low-conflict regime, PCGrad is the only optimizer to achieve simultaneous statistically significant paired gains over Static $5{:}1$: accuracy rises by $\pairPandaVggPcgradDeltaAcc{}$~pp ($p = \pairPandaVggPcgradPacc{}$; QWK $\runPandaVggPcgradQwk{}$) and foreground Dice rises by $\pairPandaVggPcgradDeltaDice{}$~pp ($p = \pairPandaVggPcgradPdice{}$). Final-epoch GradNorm weights diverge on PANDA ($w_{\mathrm{seg}} = \runPandaVggGnParamWseg{}$ under GradNorm (Param.) versus $\runPandaVggGnCanonWseg{}$ under GradNorm (Canon.)), and neither variant improves accuracy or foreground Dice. On TCGA-LGG, gradient conflict remains high at convergence ($\runTcgaVggGnParamBestConf{}$--$\runTcgaVggPcgradBestConf{}$; Figure~\ref{fig:gradopt}(c)). There, GradNorm (Param.) shifts greater weight to segmentation ($w_{\mathrm{seg}} = \runTcgaVggGnParamWseg{}$) and yields a significant $\pairTcgaVggGnParamDeltaDice{}$~pp gain in tumor $\overline{\mathrm{Dice}}_{\mathrm{pos}}$ ($p = \pairTcgaVggGnParamPdice{}$) with unchanged accuracy, while GradNorm (Canon.) and PCGrad trend upward without crossing statistical significance.
 
-\begin{figure}[!t]
+\begin{figure*}[!t]
 \centering
 \includegraphics[width=\textwidth]{figures_v2/out/fig4_gradient_optimization.pdf}
 \caption{Study~3 multi-task gradient optimization on VGG16 (PANDA $128$~px and TCGA-LGG $256$~px; 40 folds including matched Static $5{:}1$ controls). (a)~Paired outer-test deltas ($\Delta\mathrm{Acc}$ and $\Delta\overline{D}_{\mathrm{fg/pos}}$ with 95\% bootstrap CIs; $^{*}p<0.05$, $^{**}p<10^{-3}$ vs.\ Static $5{:}1$). (b)~Epoch-wise dynamic GradNorm task weight trajectories $w_{\mathrm{seg}}$ (five-fold mean $\pm$ 1 SD ribbon, $w_{\mathrm{cls}} = 2 - w_{\mathrm{seg}}$), with registry final-epoch means listed in the legend. (c)~Cohort-stratified five-fold median ($\pm$ IQR ribbon) shared-encoder gradient cosine similarity for PANDA (top) and TCGA-LGG (bottom), with best-epoch conflict rates in parentheses.}
 \label{fig:gradopt}
-\end{figure}
+\end{figure*}
 
 \subsection{Spatial Resolution Scaling and Center-Schema Stratification on PANDA}
 \label{sec:res_panda}
 
 Scaling PANDA inputs from $128\times128$ to $256\times256$ and $512\times512$~px at matched effective batch size identifies spatial downsampling as a primary bottleneck for lightweight biopsy grading and glandular segmentation (Figure~\ref{fig:panda_res} and Figure~\ref{fig:panda_isup}).
 
-\paragraph{Monotonic resolution gains and naive Dice compression} Increasing input size from $128$ to $512$~px produces consistent gains across both encoders (Figure~\ref{fig:panda_res}(a)). On MNV2, accuracy rises by $\pandaMnvFullDeltaAcc{}$~pp to $\runPandaMnvHiAcc{}\%$, QWK climbs from $\runPandaMnvJointQwk{}$ to $\runPandaMnvHiQwk{}$, and $\overline{\mathrm{Dice}}_{\mathrm{fg}}$ increases by $\pandaMnvFullDeltaDice{}$~pp to $\runPandaMnvHiDiceFg{}\%$ ($p \le \pairPandaMnvMidPacc{}$ per step). VGG16 scales comparably, reaching $\runPandaVggHiAcc{}\%$ accuracy, $\runPandaVggHiQwk{}$ QWK, and $\runPandaVggHiDiceFg{}\%$ foreground Dice. Naive empty-credit $\overline{\mathrm{Dice}}_{\mathrm{empty1}}$ conceals most of this structural improvement, compressing the $+13$~pp foreground lift down to roughly $+3$~pp (Figure~\ref{fig:panda_res}(b, left)).
+Increasing input size from $128$ to $512$~px produces consistent monotonic gains across both encoders (Figure~\ref{fig:panda_res}(a)). On MNV2, accuracy rises by $\pandaMnvFullDeltaAcc{}$~pp to $\runPandaMnvHiAcc{}\%$, QWK climbs from $\runPandaMnvJointQwk{}$ to $\runPandaMnvHiQwk{}$, and $\overline{\mathrm{Dice}}_{\mathrm{fg}}$ increases by $\pandaMnvFullDeltaDice{}$~pp to $\runPandaMnvHiDiceFg{}\%$ ($p \le \pairPandaMnvMidPacc{}$ per step). VGG16 scales comparably, reaching $\runPandaVggHiAcc{}\%$ accuracy, $\runPandaVggHiQwk{}$ QWK, and $\runPandaVggHiDiceFg{}\%$ foreground Dice. Naive empty-credit $\overline{\mathrm{Dice}}_{\mathrm{empty1}}$ conceals most of this structural improvement, compressing the $+13$~pp foreground lift down to roughly $+3$~pp (Figure~\ref{fig:panda_res}(b, left)).
 
-\paragraph{Per-class ISUP bottleneck and center-schema inflation} Disaggregating predictions by ISUP grade explains why top-1 accuracy remains near $51\%$--$53\%$ even as QWK enters the urologic specialist range of $0.56$--$0.70$ \cite{allsbrook2001urologic} (Figure~\ref{fig:panda_isup}(a)). Higher resolution improves every grade, yet performance retains a U-shaped profile: benign tissue (ISUP~0, F1 $\isupPandaMnvHiZero{}$) and high-grade carcinoma (ISUP~5, F1 $\isupPandaMnvHiFive{}$) separate reliably at $512$~px on MNV2, whereas intermediate Gleason grades (ISUP~2--4, F1 $\isupPandaMnvHiTwo{}$--$\isupPandaMnvHiFour{}$) remain error-prone and trail gigapixel WSI ensembles ($0.862$--$0.868$ QWK \cite{bulten2022artificial}). Stratifying predictions by contributing center exposes a $+30$~pp label-schema artifact (Figure~\ref{fig:panda_res}(b, right) and Figure~\ref{fig:panda_isup}(b)). At $512$~px, Karolinska biopsies post inflated $\overline{\mathrm{Dice}}_{\mathrm{empty1}}$ scores of $\provPandaMnvHiKarDiceEone{}\%$--$\provPandaVggHiKarDiceEone{}\%$ versus $\provPandaMnvHiRadDiceEone{}\%$--$\provPandaVggHiRadDiceEone{}\%$ on Radboud because three Gleason channels are absent in Karolinska masks. True grading agreement runs in the opposite direction: Radboud exceeds Karolinska on both encoders, reaching QWK $\provPandaMnvHiRadQwk{}$ versus $\provPandaMnvHiKarQwk{}$ on MNV2.
+Disaggregating predictions by ISUP grade explains why top-1 accuracy remains near $51\%$--$53\%$ even as QWK enters the urologic specialist range of $0.56$--$0.70$ \cite{allsbrook2001urologic} (Figure~\ref{fig:panda_isup}(a)). Higher resolution improves every grade, yet performance retains a U-shaped profile: benign tissue (ISUP~0, F1 $\isupPandaMnvHiZero{}$) and high-grade carcinoma (ISUP~5, F1 $\isupPandaMnvHiFive{}$) separate reliably at $512$~px on MNV2, whereas intermediate Gleason grades (ISUP~2--4, F1 $\isupPandaMnvHiTwo{}$--$\isupPandaMnvHiFour{}$) remain error-prone and trail gigapixel WSI ensembles ($0.862$--$0.868$ QWK \cite{bulten2022artificial}). Stratifying predictions by contributing center exposes a $+30$~pp label-schema artifact (Figure~\ref{fig:panda_res}(b, right) and Figure~\ref{fig:panda_isup}(b)). At $512$~px, Karolinska biopsies post inflated $\overline{\mathrm{Dice}}_{\mathrm{empty1}}$ scores of $\provPandaMnvHiKarDiceEone{}\%$--$\provPandaVggHiKarDiceEone{}\%$ versus $\provPandaMnvHiRadDiceEone{}\%$--$\provPandaVggHiRadDiceEone{}\%$ on Radboud because three Gleason channels are absent in Karolinska masks. True grading agreement runs in the opposite direction: Radboud exceeds Karolinska on both encoders, reaching QWK $\provPandaMnvHiRadQwk{}$ versus $\provPandaMnvHiKarQwk{}$ on MNV2.
 
-\begin{figure}[!t]
+\begin{figure*}[!t]
 \centering
 \includegraphics[width=\textwidth]{figures_v2/out/fig5_panda_resolution_provider.pdf}
 \caption{PANDA spatial resolution scaling and multi-center provider stratification ($N=\pandaN{}$). (a)~Monotonic gains in accuracy (95\% bootstrap CIs), QWK ($\pm 1$ fold SD), and present-foreground Dice ($\overline{D}_{\mathrm{fg}}$, 95\% bootstrap CIs) from $128\times128$ to $512\times512$~px across VGG16 and MNV2. (b)~Connected dot-range view of absent-class channel-credit inflation across resolutions (left, $\overline{D}_0 \rightarrow \overline{D}_{\mathrm{fg}} \rightarrow \overline{D}_1$) paired with a two-row provider slopegraph at $512$~px (right, contrasting Karolinska 3-class masks against Radboud 6-class Gleason masks), exposing $+30$~pp naive $\overline{D}_1$ inflation on Karolinska despite higher QWK on Radboud.}
 \label{fig:panda_res}
-\end{figure}
+\end{figure*}
 
-\begin{figure}[!t]
+\begin{figure*}[!t]
 \centering
 \includegraphics[width=\textwidth]{figures_v2/out/fig6_panda_isup_profile.pdf}
 \caption{PANDA per-class ISUP diagnostic profile and center-stratified grading agreement. (a)~Faceted per-class F1 across ISUP grades $0$--$5$ at $128$, $256$, and $512$~px for MNV2 (left) and VGG16 (right), showing strong separation at benign (ISUP~0) and high-grade (ISUP~5) endpoints alongside an intermediate Gleason~2--4 bottleneck. (b)~Horizontal dumbbell progression from $128$ to $512$~px separating macro-F1 (\%, top) and native QWK (bottom) across Karolinska ($n=\pandaKarN{}$) and Radboud ($n=\pandaRadN{}$).}
 \label{fig:panda_isup}
-\end{figure}
+\end{figure*}
 
 \subsection{Stain Normalization, Skip-Connection Removal, and Loss-Ratio Sensitivity}
 \label{sec:res_ablations}
 
 Figure~\ref{fig:ablations} and Figure~\ref{fig:spectral} present the seven targeted ablations alongside the native-resolution Macenko spectral audit. Across every degradation intervention, naive $\overline{\mathrm{Dice}}_{\mathrm{empty1}}$ compresses true foreground losses by $2.0\times$ to $3.8\times$ relative to $\overline{\mathrm{Dice}}_{\mathrm{fg}}$ (Figure~\ref{fig:ablations}(a)).
 
-\paragraph{Macenko normalization amplifies texture noise and harms both tasks} Across all $\macPairsN{}$ native-resolution image pairs, corpus-referenced Macenko normalization produces strong spectral and micro-texture shifts (all plotted texture metrics paired Wilcoxon $p < 10^{-188}$; Figure~\ref{fig:spectral}(a)). Median Laplacian variance increases by $\SpecPandaKarLapPct{}\%$ on PANDA Karolinska, $\SpecPandaRadLapPct{}\%$ on PANDA Radboud, and $\SpecPannukeLapPct{}\%$ on PanNuke; total optical density variance inflates sharply on PANDA while GLCM homogeneity falls across all strata. Stratifying by ISUP grade shows that Laplacian and GLCM contrast distortions intensify monotonically from benign tissue to poorly differentiated carcinoma (Figure~\ref{fig:spectral}(b)). Downstream models reflect these distortions directly: training MNV2 on Macenko-normalized tiles reduces accuracy on both cohorts ($\pairPandaMnvMacDeltaAcc{}$~pp on PANDA; $\pairPannukeMnvMacDeltaAcc{}$~pp on PanNuke) and lowers $\overline{\mathrm{Dice}}_{\mathrm{fg}}$ by $\pairPandaMnvMacDeltaDice{}$~pp on PANDA and $\pairPannukeMnvMacDeltaDice{}$~pp on PanNuke (Figure~\ref{fig:ablations}(a)), while PanNuke $q_{\mathrm{empty,fg}}$ drops from $\runPannukeMnvJointQempty{}\%$ to $\runPannukeMnvMacQempty{}\%$.
+Across all $\macPairsN{}$ native-resolution image pairs, corpus-referenced Macenko normalization produces strong spectral and micro-texture shifts (all plotted texture metrics paired Wilcoxon $p < 10^{-188}$; Figure~\ref{fig:spectral}(a)). Median Laplacian variance increases by $\SpecPandaKarLapPct{}\%$ on PANDA Karolinska, $\SpecPandaRadLapPct{}\%$ on PANDA Radboud, and $\SpecPannukeLapPct{}\%$ on PanNuke; total optical density variance inflates sharply on PANDA while GLCM homogeneity falls across all strata. Stratifying by ISUP grade shows that Laplacian and GLCM contrast distortions intensify monotonically from benign tissue to poorly differentiated carcinoma (Figure~\ref{fig:spectral}(b)). Downstream models reflect these distortions directly: training MNV2 on Macenko-normalized tiles reduces accuracy on both cohorts ($\pairPandaMnvMacDeltaAcc{}$~pp on PANDA; $\pairPannukeMnvMacDeltaAcc{}$~pp on PanNuke) and lowers $\overline{\mathrm{Dice}}_{\mathrm{fg}}$ by $\pairPandaMnvMacDeltaDice{}$~pp on PANDA and $\pairPannukeMnvMacDeltaDice{}$~pp on PanNuke (Figure~\ref{fig:ablations}(a)), while PanNuke $q_{\mathrm{empty,fg}}$ drops from $\runPannukeMnvJointQempty{}\%$ to $\runPannukeMnvMacQempty{}\%$.
 
-\begin{figure}[!t]
+\begin{figure*}[!t]
 \centering
 \includegraphics[width=\textwidth]{figures_v2/out/fig7_ablations_forest.pdf}
 \caption{Study~5 targeted ablations and static loss-ratio sensitivity (50 folds including matched controls). (a)~Paired forest plot contrasting disaggregated foreground deltas ($\Delta\overline{D}_{\mathrm{fg}}$) against compressed naive deltas ($\Delta\overline{D}_1$) with 95\% bootstrap CIs and aligned accuracy deltas ($\Delta\mathrm{Acc}$ and compression ratio; $^{*}p<0.05$). (b)~Stacked three-row static loss-ratio sweep on PANDA VGG16 (accuracy and $\overline{D}_{\mathrm{fg}}$ with 95\% CIs; QWK with $\pm 1$ fold SD), showing broad stability near $5{:}1$ and joint degradation when segmentation is starved at $1{:}10$.}
 \label{fig:ablations}
-\end{figure}
+\end{figure*}
 
-\begin{figure}[!t]
+\begin{figure*}[!t]
 \centering
 \includegraphics[width=\textwidth]{figures_v2/out/fig8_macenko_spectral_audit.pdf}
 \caption{Native-resolution paired Macenko spectral and texture perturbation audit ($N = \macPairsN{}$ image pairs, all plotted paired Wilcoxon $p < 10^{-188}$). (a)~Two-column Cleveland dot audit showing median fold-change shifts (Macenko/Raw, log scale, left) and signed Cohen's $d_z$ effect sizes (right) across total optical density variance, Laplacian variance, GLCM contrast, GLCM entropy, and GLCM homogeneity for PANDA Karolinska ($n=\pandaKarN{}$), PANDA Radboud ($n=\pandaRadN{}$), and PanNuke ($n=\pannukeN{}$). (b)~$2\times 2$ independent-scale ISUP-grade-stratified trajectories across PANDA grades $0$--$5$, showing progressive texture amplification and homogeneity loss with Gleason severity.}
 \label{fig:spectral}
-\end{figure}
+\end{figure*}
 
-\paragraph{Skip connections and static loss-ratio sensitivity} Zeroing lateral U-Net skip connections (No-Skip) cleanly decouples global classification from spatial localization (Figure~\ref{fig:ablations}(a)). Diagnostic accuracy remains statistically unchanged on both TCGA-LGG and PANDA, whereas foreground segmentation drops by $\pairTcgaMnvNoskipDeltaDice{}$~pp on TCGA-LGG and $\pairPandaMnvNoskipDeltaDice{}$~pp on PANDA, confirming that lateral encoder features primarily sustain boundary precision rather than global class separation. Sweeping the static loss ratio $(\lambda_{\mathrm{seg}} : \lambda_{\mathrm{cls}})$ on PANDA VGG16 across $\{10{:}1, 5{:}1, 1{:}1, 1{:}10\}$ reveals broad stability around $5{:}1$ (Figure~\ref{fig:ablations}(b)), but starving segmentation at $1{:}10$ degrades both accuracy ($\pairPandaVggLamOneTenDeltaAcc{}$~pp; QWK $\runPandaVggLamOneTenQwk{}$) and foreground Dice ($\pairPandaVggLamOneTenDeltaDice{}$~pp).
+Zeroing lateral U-Net skip connections (No-Skip) cleanly decouples global classification from spatial localization (Figure~\ref{fig:ablations}(a)). Diagnostic accuracy remains statistically unchanged on both TCGA-LGG and PANDA, whereas foreground segmentation drops by $\pairTcgaMnvNoskipDeltaDice{}$~pp on TCGA-LGG and $\pairPandaMnvNoskipDeltaDice{}$~pp on PANDA, confirming that lateral encoder features primarily sustain boundary precision rather than global class separation. Sweeping the static loss ratio $(\lambda_{\mathrm{seg}} : \lambda_{\mathrm{cls}})$ on PANDA VGG16 across $\{10{:}1, 5{:}1, 1{:}1, 1{:}10\}$ reveals broad stability around $5{:}1$ (Figure~\ref{fig:ablations}(b)), but starving segmentation at $1{:}10$ degrades both accuracy ($\pairPandaVggLamOneTenDeltaAcc{}$~pp; QWK $\runPandaVggLamOneTenQwk{}$) and foreground Dice ($\pairPandaVggLamOneTenDeltaDice{}$~pp).
 
 \subsection{Qualitative Outer-Test Segmentation Analysis}
 \label{sec:res_qual}
 
 Figure~\ref{fig:qual} illustrates untouched fold-0 outer-test predictions across all four cohorts. Under VGG16 Pixel BCE training (panel~a), the decoder localizes coarse tumor and glandular regions on TCGA-LGG and PANDA with visible boundary smoothing at base resolution, and separates epithelial from stromal nuclei on PanNuke colon histology. On the positive SIIM-ACR chest radiograph, however, Pixel BCE suppresses the apical pneumothorax mask entirely despite a clear pleural collapse. Panel~(b) tracks that same radiograph across Study~2 loss formulations: segmentation recovers from total omission under Pixel BCE ($\mathrm{Dice}=0.0000$) to coherent apical pleural-line delineation under BCE+Dice ($\mathrm{Dice}=0.7100$) and Focal-Tversky ($\mathrm{Dice}=0.7463$).
 
-\begin{figure}[!t]
+\begin{figure*}[!t]
 \centering
-\includegraphics[width=\textwidth,height=0.68\textheight,keepaspectratio]{figures_v2/out/fig9_qualitative_overlays.pdf}
+\includegraphics[width=0.76\textwidth,height=0.54\textheight,keepaspectratio]{figures_v2/out/fig9_qualitative_overlays.pdf}
 \caption{Qualitative outer-test predictions (fold~0, untouched test split). (a)~Cross-cohort VGG16 Pixel BCE overlays across TCGA-LGG grayscale FLAIR MRI (tile~\#3, $\mathrm{Dice}=0.1894$), PANDA prostate biopsy (tile~\#0, $\mathrm{Dice}=0.4552$), SIIM-ACR male pneumothorax radiograph (tile~\#941, $\mathrm{Dice}=0.0000$, empty-mask collapse), and PanNuke colon histology (tile~\#163, $\mathrm{Dice}=0.5938$). (b)~Matched SIIM-ACR loss-rescue comparison on identical test tile~\#941 contrasting Pixel BCE collapse ($\mathrm{Dice}=0.0000$) against BCE+Dice ($\mathrm{Dice}=0.7100$) and Focal-Tversky ($\mathrm{Dice}=0.7463$).}
 \label{fig:qual}
-\end{figure}
+\end{figure*}
 
 
 % ============================================================================
@@ -445,13 +455,13 @@ Corpus-referenced Macenko normalization \cite{macenko2009method} similarly warra
 
 Integrating our analytical derivations and \nFoldsTotal{}-fold empirical evidence with community medical AI validation standards \cite{reinke2024metrics,maier2024metrics,moassefi2024checklist,maleki2024ridge}, Table~\ref{tab:guidelines} summarizes six operational guidelines for designing, auditing, and reporting multi-task medical vision systems.
 
-\begin{table}[!t]
+\begin{table*}[!t]
 \centering
 \caption{Benchmarking and reporting guidelines for multi-task medical vision systems, synthesized from the empirical findings of this study.}
 \label{tab:guidelines}
-\scriptsize
-\setlength{\tabcolsep}{3.5pt}
-\begin{tabular}{@{}c|>{\raggedright\arraybackslash}p{2.4cm}|>{\raggedright\arraybackslash}p{4.7cm}|>{\raggedright\arraybackslash}p{4.7cm}@{}}
+\footnotesize
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}c>{\raggedright\arraybackslash}p{3.0cm}>{\raggedright\arraybackslash}p{6.5cm}>{\raggedright\arraybackslash}p{6.5cm}@{}}
 \toprule
 \textbf{\#} & \textbf{Guideline} & \textbf{Empirical Justification} & \textbf{Recommended Practice} \\
 \midrule
@@ -463,7 +473,7 @@ G5 & Verify stain normalization spectrally and empirically & Unsupervised Macenk
 G6 & Enforce nested splits and paired inference & Strictly isolated inner-val selection and matched controls eliminated selection leakage across \nFoldsTotal{} folds and \nPairedTests{} comparisons. & Isolate early stopping from outer test folds; disclose grouping granularity (e.g., patient vs.\ patch); use cluster bootstrap CIs and paired McNemar/Wilcoxon tests. \\
 \bottomrule
 \end{tabular}
-\end{table}
+\end{table*}
 
 \subsection{Scope Boundaries and Limitations}
 \label{sec:limitations}
@@ -507,8 +517,8 @@ This study performs secondary methodological analysis exclusively on four public
 \section*{Declaration of generative AI and AI-assisted technologies in the writing process}
 During the preparation of this work, the authors used AI-assisted language-editing tools solely to improve readability and copy-edit the prose. After using these tools, the authors reviewed and edited the content as needed and take full responsibility for the content of the published article.
 
-\setlength{\bibsep}{0pt plus 0.3pt}
+\balance
 \bibliographystyle{elsarticle-num}
-{\small\linespread{0.93}\selectfont\bibliography{references}}
+\bibliography{references}
 
 \end{document}
