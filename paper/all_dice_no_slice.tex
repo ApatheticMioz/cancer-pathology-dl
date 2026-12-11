@@ -59,19 +59,6 @@
 Joint diagnostic classification and semantic segmentation are central to automated triage and biomarker quantification across radiology and digital pathology. Compact hard parameter-sharing multi-task learning (MTL) networks offer a practical architecture for resource-constrained clinical workflows, yet standard cohort-level evaluation often obscures how these models fail. We present a controlled, leakage-audited benchmark of \nConfigs{} configurations under five-fold nested cross-validation (\nFoldsTotal{} trained models across \totalImagesN{} images) spanning four public cohorts: TCGA-LGG brain magnetic resonance imaging, SIIM-ACR pneumothorax chest radiographs, PANDA prostate biopsies, and PanNuke pan-cancer histopathology. Analytically and empirically, we show that empty-credit S{\o}rensen--Dice averaging imposes a negative-fraction score floor that conceals lesion collapse and compresses ablation deltas. On SIIM-ACR, where negative radiographs dominate, joint networks trained with pixel-wise binary cross-entropy (BCE) fail on positive pneumothorax cases while naive cohort Dice remains near the all-empty floor; replacing pixel-wise BCE with batch-level BCE+Dice or Focal-Tversky losses restores encoder gradient balance and lifts positive-case Dice by roughly 30 to 34 percentage points without moving naive cohort Dice. In computational pathology, raising PANDA resolution to $512\times512$~px improves ordinal grading and glandular overlap, center stratification reveals a $+30$~pp label-schema artifact between Karolinska and Radboud masks, and corpus-referenced Macenko stain normalization amplifies high-frequency texture noise while lowering accuracy and foreground Dice. We synthesize these findings into six disaggregated reporting and benchmarking guidelines for medical MTL.
 \end{abstract}
 
-\begin{graphicalabstract}
-\centering
-\includegraphics[width=\textwidth]{figures_v2/out/graphical_abstract.pdf}
-\end{graphicalabstract}
-
-\begin{highlights}
-\item Empty-credit Dice creates a negative-fraction floor hiding lesion collapse.
-\item Batch BCE+Dice and Focal-Tversky lift SIIM foreground Dice by +30 to +34 pp.
-\item PANDA 512 px scaling and center stratification expose label-schema bias.
-\item Macenko normalization amplifies texture noise and degrades accuracy and Dice.
-\item A 225-fold audit defines six guidelines for medical multi-task models.
-\end{highlights}
-
 \begin{keyword}
 Multi-task learning \sep Medical image segmentation \sep Dice similarity coefficient \sep Digital pathology \sep Stain normalization \sep Reproducibility
 \end{keyword}

@@ -43,10 +43,20 @@ def check_bib_citations(tex: str, bib_text: str) -> list[str]:
 
 def check_highlights(tex: str) -> list[str]:
     m = re.search(r"\\begin\{highlights\}(.*?)\\end\{highlights\}", tex, re.S)
-    if not m:
-        return ["Missing highlights environment"]
-    items = [line.strip() for line in re.findall(r"\\item\s+(.+)", m.group(1))]
+    if m:
+        block = m.group(1)
+    else:
+        hl_path = TEX_PATH.parent / "highlights.tex"
+        if not hl_path.exists():
+            return ["Missing highlights environment and standalone paper/highlights.tex"]
+        hm = re.search(r"\\begin\{itemize\}(.*?)\\end\{itemize\}", hl_path.read_text(encoding="utf-8"), re.S)
+        if not hm:
+            return ["Missing itemize block in standalone paper/highlights.tex"]
+        block = hm.group(1)
+    items = [line.strip() for line in re.findall(r"\\item\s+(.+)", block)]
     errs = []
+    if not items:
+        return ["No highlight items found"]
     for i, item in enumerate(items, 1):
         print(f"[HIGHLIGHT {i}] ({len(item)} chars): {item}")
         if len(item) > 85:
@@ -62,7 +72,11 @@ def check_style_invariants(tex: str) -> list[str]:
         errs.append("Internal 'Campaign' framing detected in manuscript")
     if r"\resizebox" in tex:
         errs.append(r"\resizebox detected in manuscript tables")
-    body = tex.split(r"\begin{highlights}")[0] + tex.split(r"\end{highlights}")[-1]
+    body = (
+        tex.split(r"\begin{highlights}")[0] + tex.split(r"\end{highlights}")[-1]
+        if r"\begin{highlights}" in tex
+        else tex
+    )
     for env in ("itemize", "enumerate"):
         if rf"\begin{{{env}}}" in body:
             errs.append(rf"Atomized \begin{{{env}}} block detected outside highlights")
